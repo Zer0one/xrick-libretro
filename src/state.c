@@ -20,9 +20,14 @@
 #include "e_bullet.h"
 #include "e_sbonus.h"
 #include "sysvid.h"
+/* xrick-libretro: the Amiga version's sound in states (reference fcfde36;
+ * remove with the Amiga version) */
+#include "amiga_snd.h"
 
 #define STATE_MAGIC   0x4B434952UL   /* 'RICK' */
-#define STATE_VERSION 1
+/* xrick-libretro: 2 adds the sound driver's state (amiga_snd_serialize());
+ * reference fcfde36 had 1 */
+#define STATE_VERSION 2
 
 /*
  * Reserve n bytes and return where they live, or NULL if the buffer is out.
@@ -134,6 +139,13 @@ static void state_serialize(serial_t *s)
       s->failed = TRUE;
       return;
    }
+
+   /* xrick-libretro: first, so a state of the other Game Version is
+    * refused before anything is applied (reference fcfde36; remove with
+    * the Amiga version) */
+   amiga_snd_serialize(s);
+   if (s->failed)
+      return;
 
    game_serialize(s);
    input_serialize(s);

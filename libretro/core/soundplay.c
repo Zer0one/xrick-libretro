@@ -48,7 +48,7 @@ void syssnd_mix(S16 *stream, int frames)
    S16 s;
    int i;
 
-   /* the Amiga version has its own channel model (amiga_snd.c) */
+   /* the Amiga version runs its own sound driver (amiga_snd.c) */
    if (amiga_snd_active())
    {
       amiga_snd_mix(stream, frames, sndVol, SYSSND_MIXVOLUME, sndMute);
@@ -260,7 +260,7 @@ syssnd_pause(U8 pause, U8 clear)
 void syssnd_stopchan(S8 chan)
 {
    if (amiga_snd_active())
-      return;   /* unused by the engine; the Amiga model has no such channels */
+      return;   /* unused by the engine; the Amiga driver has no such channels */
    if (chan < 0 || chan >= SYSSND_MIXCHANNELS)
       return;
 
@@ -353,7 +353,7 @@ sound_t *syssnd_load(char *name)
    sound_t *s;
    data_file_t *f;
 
-   /* the Amiga version reads data.amiga.zip's 16-bit WAVs (amiga_snd.c) */
+   /* the Amiga version's sounds are its driver's ids (amiga_snd.c) */
    if (amiga_snd_active())
       return amiga_snd_load(name);
 
@@ -392,6 +392,11 @@ void syssnd_free(sound_t *s)
 {
 	if (!s)
       return;
+	if (amiga_snd_active())
+	{
+		amiga_snd_free(s);   /* the Amiga version's sounds are driver ids */
+		return;
+	}
 	if (s->buf)
       free(s->buf);
 	s->buf = NULL;

@@ -6,6 +6,7 @@ INCFLAGS   :=  -I$(CORE_DIR)/include \
 	       -I$(CORE_DIR)/src \
 	       -I$(CORE_DIR)/libretro \
 	       -I$(CORE_DIR)/libretro/core \
+	       -I$(CORE_DIR)/deps/musashi \
 	       -I$(LIBRETRO_COMM_DIR)/include
 
 SOURCES_C := \
@@ -49,8 +50,16 @@ SOURCES_C := \
 	$(CORE_DIR)/src/dat_snd.c \
 	$(CORE_DIR)/libretro/core/soundplay.c \
 	$(CORE_DIR)/libretro/core/amiga_snd.c \
+	$(CORE_DIR)/libretro/core/snd_host.c \
+	$(CORE_DIR)/libretro/core/paula.c \
 	$(CORE_DIR)/libretro/core/libretro-core.c \
 	$(CORE_DIR)/libretro/core/core-mapper.c
+
+# Musashi (68000) for the Amiga version's sound driver
+SOURCES_C += \
+	$(DEPS_DIR)/musashi/m68kcpu.c \
+	$(DEPS_DIR)/musashi/m68kops.c \
+	$(DEPS_DIR)/musashi/softfloat/softfloat.c
 
 SOURCES_C += \
 	$(DEPS_DIR)/libz/adler32.c \

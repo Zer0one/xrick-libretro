@@ -18,24 +18,26 @@ so it can be started with "Start Core" / no game.
 
 ### Amiga sounds (optional)
 
-`data.amiga.zip`, in this repository next to `data.zip`, holds the sounds of
-the Amiga release of *Rick Dangerous*, rendered from that release's own sound
-driver. Install it beside `data.zip`:
+`data.amiga.zip`, in this repository next to `data.zip`, holds the sound driver
+of the Amiga release of *Rick Dangerous* with its samples (86 KB). Install it
+beside `data.zip`:
 
     system/xrick/data.amiga.zip
 
 The **Game Version** option then lists **Amiga**. The Amiga version is the
-same game with the Amiga release's sounds, played the way its driver plays
-them: four channels, Rick's sounds on the left channel 3, the other effects
-round robin over channels 0-2, the music on channels 1-3 with no effect
-starting while a tune plays, and the Amiga's entity sound table, including its
-empty-gun click. See `docs/DATA_PACKAGE.md` for the package and how it is
-regenerated.
+same game with the Amiga release's sound: the core runs that release's own
+driver, unmodified, on an emulated 68000 and Paula, and calls it as the Amiga
+game does. Rick's sounds take the left channel 3, the other effects go round
+robin over channels 0-2, no effect starts while a tune plays, and the Amiga's
+entity sound table and empty-gun click are used. See `docs/DATA_PACKAGE.md`
+for the package and how it is regenerated.
 
 ## Building
 
 The core builds from the standard libretro makefile with no external
-dependencies. zlib is vendored in `deps/libz`; nothing links against SDL.
+dependencies. zlib is vendored in `deps/libz` and the Musashi 68000 emulator
+(for the Amiga version's sound driver) in `deps/musashi`; nothing links
+against SDL.
 
     make -f Makefile.libretro platform=unix
 
@@ -90,8 +92,10 @@ The default build is warning free.
 is not defined. Audio is 22050 Hz stereo, submitted as one batch of 882
 samples per frame — the rate divides exactly into the frame rate, so there is
 no drift or remainder to carry. The Atari ST version is mono (both sides
-equal); the Amiga version is stereo. Sound is not part of save states: a state
-restores the game, and the next sounds start from silence.
+equal); the Amiga version is stereo. In the Amiga version save states hold
+the sound driver too, so a state resumes the sound where it was; a state
+loads only into the Game Version that wrote it. In the Atari ST version, as
+in the reference, sound is not part of states.
 
 ## Licence
 

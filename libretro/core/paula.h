@@ -1,7 +1,8 @@
 /*
  * A small model of the Amiga's Paula audio, copied (unchanged apart from this
- * comment, the include guard, MAX_PERIOD and PAULA_OUTPUT_GAIN in paula.c) from xrick2-libretro, src/libretro/paula.h at
- * 8d0ebe4, for tools/amiga/rd1_render.c. Not built into the core.
+ * comment, the include guard and MAX_PERIOD in paula.c) from xrick2-libretro,
+ * src/libretro/paula.h at 8d0ebe4, for the Amiga version's sound
+ * (amiga_snd.c).
  *
  * Covers what the Rick Dangerous II driver uses (and the Rick Dangerous
  * driver, which uses a subset): the four DMA audio channels
@@ -19,8 +20,8 @@
  * The state is a plain struct with no pointers, so save states copy it as is.
  */
 
-#ifndef XRICK_TOOLS_PAULA_H
-#define XRICK_TOOLS_PAULA_H
+#ifndef XRICK_PAULA_H
+#define XRICK_PAULA_H
 
 #include <stdint.h>
 
@@ -68,4 +69,4 @@ int paula_irq(const paula_t *p);
 /* one host sample of stereo output */
 void paula_render(paula_t *p, paula_read_word rd, void *user, int16_t *left, int16_t *right);
 
-#endif /* XRICK_TOOLS_PAULA_H */
+#endif /* XRICK_PAULA_H */

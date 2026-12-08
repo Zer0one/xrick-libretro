@@ -1,15 +1,18 @@
 /*
- * The Amiga version's sound; see amiga_snd.h for the model.
+ * The Amiga version's sound; see amiga_snd.h.
  *
- * Channel choices, measured on the Amiga release's code (calls to its play
- * routine, d1 = 1 for Rick's channel; see docs/DATA_PACKAGE.md):
- *   channel 3: pad, jump, stick, walk, crawl, dynamite fuse, Rick's death,
- *              the click of the gun when it is empty
- *   others:    bonus, box, special bonus start, entity wake-up sounds, an
- *              enemy's death, a box exploding
- *   both:      the gun shot and the dynamite blast (two calls in a row)
- *   music:     the tunes, game over, the special bonus end and entity 7's
- *              sound (the stereo members of data.amiga.zip)
+ * The Amiga game's calls to its driver, measured on its code (d1 = 1 asks
+ * for Rick's channel 3; see docs/DATA_PACKAGE.md):
+ *   d1 = 1: pad, jump, stick, walk, crawl, dynamite fuse, Rick's death, the
+ *           click of the gun when it is empty
+ *   d1 = 0: bonus, box, special bonus, entity wake-up sounds, an enemy's
+ *           death, a box exploding
+ *   both:   the gun shot and the dynamite blast (d1 = 1, then d1 = 0)
+ *   tunes:  d1 = 1 for the title tune (the only one the game repeats), 0 for
+ *           the others, game over, the special bonus end and entity 7
+ *
+ * The machine: the 68000 host (snd_host.c) with the driver and samples at
+ * their Amiga addresses in its RAM, and Paula.
  */
 
 #include <stdlib.h>
@@ -18,35 +21,109 @@
 #include "system.h"
 #include "game.h"
 #include "ents.h"
-#include "data.h"
 #include "unzip.h"
+#include "snd_host.h"
+#include "paula.h"
 #include "amiga_snd.h"
 #include "data_amiga_manifest.h"
 
-#define VOICES 4
-#define RICK_VOICE 3
+#define RATE        22050u
+#define PER_TICK    (RATE / 50u)       /* the driver's tick: the PAL VBL */
 
-/* a loaded WAV: the engine's sound_t first, so the engine and soundplay.c
-   handle it as any other sound (syssnd_free() frees the block) */
+#define DRV_BASE    0x3ef32u           /* driver, tables and variables */
+#define DRV_END     0x40166u
+#define SMP_BASE    0x4761cu           /* samples */
+#define SMP_END     0x62338u
+#define SOUND_SIZE  ((DRV_END - DRV_BASE) + (SMP_END - SMP_BASE))
+
+#define STOP        0x3ef32u           /* stop all */
+#define PLAY        0x3ef7au           /* d0 = id, d1 = param */
+#define TICK        0x3f028u
+#define SET_VECTOR  0x3f152u           /* installs the level-4 handler at $70 */
+
+#define LEVEL4      0x70u              /* the audio interrupt's vector */
+#define MUSIC_ON    0x3f14eu           /* byte: a tune is playing */
+#define MUSIC_ID    0x3f151u           /* byte: its id */
+
+#define NIDS        28u                /* sound ids 0-27 */
+
 typedef struct
 {
-   sound_t s;        /* s.buf: S16 frames, s.len: frames */
-   U8 stereo;        /* a tune: interleaved left (channel 3) and right (1+2) */
+   sound_t s;        /* s.buf: a placeholder, so the engine sees a sound */
+   U8 id;
 } amiga_sound_t;
 
-typedef struct
-{
-   amiga_sound_t *snd;
-   U32 pos;
-   S8 loop;          /* plays left, -1 for ever; 0: the voice is idle */
-} voice_t;
-
-static bool active;
-static unzFile zip;
-static voice_t voice[VOICES];
-static voice_t music;
-static U8 next_other;         /* the driver's round robin, 0-2 */
+static bool active;                    /* the Amiga version runs */
+static bool ready;                     /* the machine holds the driver */
+static paula_t paula;
+static U32 countdown;                  /* samples to the next tick */
 static S32 sep = 100;
+static U8 sound_bin[SOUND_SIZE];       /* data.amiga.zip's member */
+static amiga_sound_t sounds[NIDS];
+static U8 placeholder;
+
+/*
+ * The machine: the 68000 host's RAM is the Amiga's chip RAM; Paula's
+ * registers are at $dff000-$dff1ff.
+ */
+static unsigned int
+io_read16(U32 a)
+{
+   return a >= 0xdff000u && a < 0xdff200u ? paula_read(&paula, a) : 0;
+}
+
+static void
+io_write16(U32 a, U16 v)
+{
+   if (a >= 0xdff000u && a < 0xdff200u)
+      paula_write(&paula, a, v);
+}
+
+static const snd_host_io_t amiga_io = { io_read16, io_write16, NULL };
+
+static U16
+chip_word(void *user, U32 a)
+{
+   (void)user;
+   return snd_host_peek16(a & (SND_HOST_RAM_SIZE - 2));
+}
+
+static U8
+peek8(U32 a)
+{
+   return snd_host_ram()[a];
+}
+
+/*
+ * A fresh machine with the driver, as the game leaves it at boot: the
+ * handler installed, everything stopped.
+ */
+static bool
+machine_reset(void)
+{
+   U8 *chip;
+   snd_host_reset(&amiga_io);
+   chip = snd_host_ram();
+   memcpy(chip + DRV_BASE, sound_bin, DRV_END - DRV_BASE);
+   memcpy(chip + SMP_BASE, sound_bin + (DRV_END - DRV_BASE), SMP_END - SMP_BASE);
+   paula_reset(&paula, RATE);
+   countdown = PER_TICK;
+   return snd_host_call(SET_VECTOR, 0, 0) && snd_host_call(STOP, 0, 0);
+}
+
+static void
+driver_play(U8 id, U8 d1)
+{
+   if (ready && !snd_host_call(PLAY, id, d1))
+      ready = false;
+}
+
+static void
+driver_stop(void)
+{
+   if (ready && !snd_host_call(STOP, 0, 0))
+      ready = false;
+}
 
 /*
  * The entity sound table. The engine's (dat_ents.c) is the reference's; the
@@ -70,63 +147,59 @@ set_entity_table(bool amiga)
 /*
  * Package
  */
-static const struct { const char *name; U32 size, crc; } manifest[] = {
-#define X(name, size, crc) { name, size, crc },
-   XRICK_DATA_AMIGA_MEMBERS(X)
-#undef X
-};
-#define MEMBERS (sizeof manifest / sizeof manifest[0])
-
-static bool
-check_members(unzFile z)
+static unzFile
+open_package(const char *path)
 {
-   unsigned i;
-   for (i = 0; i < MEMBERS; i++)
-   {
-      unz_file_info info;
-      if (unzLocateFile(z, manifest[i].name, 1) != UNZ_OK
-            || unzGetCurrentFileInfo(z, &info, NULL, 0, NULL, 0, NULL, 0) != UNZ_OK
-            || info.uncompressed_size != manifest[i].size
-            || info.crc != manifest[i].crc)
-         return false;
-   }
-   return true;
+   unz_file_info info;
+   unzFile z = unzOpen(path);
+   if (z && unzLocateFile(z, XRICK_DATA_AMIGA_NAME, 1) == UNZ_OK
+         && unzGetCurrentFileInfo(z, &info, NULL, 0, NULL, 0, NULL, 0) == UNZ_OK
+         && info.uncompressed_size == XRICK_DATA_AMIGA_SIZE
+         && info.crc == XRICK_DATA_AMIGA_CRC)
+      return z;
+   if (z)
+      unzClose(z);
+   return NULL;
 }
 
 bool
 amiga_snd_present(const char *path)
 {
-   unzFile z = unzOpen(path);
-   bool ok;
+   unzFile z = open_package(path);
    if (!z)
       return false;
-   ok = check_members(z);
    unzClose(z);
-   return ok;
+   return true;
 }
 
 bool
 amiga_snd_select(bool on, const char *path)
 {
-   amiga_snd_stopall();
-   if (zip)
-   {
-      unzClose(zip);
-      zip = NULL;
-   }
+   unsigned i;
+
    active = false;
+   ready = false;
    if (on && path)
    {
-      zip = unzOpen(path);
-      if (zip && check_members(zip))
-         active = true;
-      else if (zip)
+      unzFile z = open_package(path);
+      if (z)
       {
-         unzClose(zip);
-         zip = NULL;
+         /* the read is CRC-checked when the member is closed */
+         active = unzOpenCurrentFile(z) == UNZ_OK
+            && unzReadCurrentFile(z, sound_bin, SOUND_SIZE) == (int)SOUND_SIZE
+            && unzCloseCurrentFile(z) == UNZ_OK;
+         unzClose(z);
       }
+      if (active)
+         active = ready = machine_reset();
    }
-   next_other = 0;
+   for (i = 0; i < NIDS; i++)
+   {
+      sounds[i].s.buf = &placeholder;
+      sounds[i].s.len = 1;
+      sounds[i].s.dispose = FALSE;
+      sounds[i].id = (U8)i;
+   }
    set_entity_table(active);
    return active == on;
 }
@@ -144,272 +217,203 @@ amiga_snd_set_separation(unsigned percent)
 }
 
 /*
- * Loading
+ * Sounds: the engine loads them by data.zip's names; each is a sound id.
  */
-static U16 le16(const U8 *p) { return (U16)(p[0] | (p[1] << 8)); }
-static U32 le32(const U8 *p) { return (U32)le16(p) | ((U32)le16(p + 2) << 16); }
+static const char *const names[NIDS] = {
+   "tune0", "tune1", "tune2", "tune3", "tune4", "tune5", "gameover", "sbonus2",
+   "bullet", "bombshht", "explode", "stick", "walk", "crawl", "jump", "pad",
+   "box", "bonus", "sbonus1", "die", "ent0", "ent1", "ent2", "ent3",
+   "ent4", "ent5", "ent6", "ent7",
+};
 
-/* a member of data.amiga.zip, whole; NULL if it is not there */
-static U8 *
-read_member(const char *name, U32 *size)
+static bool
+is_tune(U8 id)
 {
-   unz_file_info info;
-   U8 *buf;
-   if (!zip || unzLocateFile(zip, name, 1) != UNZ_OK
-         || unzGetCurrentFileInfo(zip, &info, NULL, 0, NULL, 0, NULL, 0) != UNZ_OK
-         || unzOpenCurrentFile(zip) != UNZ_OK)
-      return NULL;
-   buf = malloc(info.uncompressed_size ? info.uncompressed_size : 1);
-   if (buf && unzReadCurrentFile(zip, buf, (unsigned)info.uncompressed_size)
-         != (int)info.uncompressed_size)
-   {
-      free(buf);
-      buf = NULL;
-   }
-   if (unzCloseCurrentFile(zip) != UNZ_OK)   /* also the CRC check */
-   {
-      free(buf);
-      buf = NULL;
-   }
-   *size = (U32)info.uncompressed_size;
-   return buf;
+   return id <= 7 || id == 27;
 }
 
-/* the same member from data.zip (the reference's 8-bit WAVs) */
-static U8 *
-read_st(const char *name, U32 *size)
+static amiga_sound_t *
+as_amiga(sound_t *s)
 {
-   data_file_t *f = data_file_open((char *)name);
-   U8 *buf = NULL, chunk[4096];
-   U32 n = 0;
-   int r;
-   if (!f)
-      return NULL;
-   while ((r = data_file_read(f, chunk, 1, sizeof chunk)) > 0)
-   {
-      U8 *b = realloc(buf, n + (U32)r);
-      if (!b)
-      {
-         free(buf);
-         data_file_close(f);
-         return NULL;
-      }
-      buf = b;
-      memcpy(buf + n, chunk, (size_t)r);
-      n += (U32)r;
-   }
-   data_file_close(f);
-   *size = n;
-   return buf;
-}
-
-/*
- * data.amiga.zip's WAVs are 16-bit at half PUAE's level (one channel at full
- * volume near +-8192), mono or stereo; data.zip's are 8-bit unsigned mono,
- * scaled here to the same level (only ent8.wav, which the Amiga release does
- * not have, comes from there). The canonical 44-byte header, as both packages
- * use; the core mixes at 22050 Hz, the packages' rate.
- */
-sound_t *
-amiga_snd_load(const char *name)
-{
-   U32 size = 0, frames, i;
-   U8 *wav = read_member(name, &size);
-   amiga_sound_t *a = NULL;
-   unsigned ch, bits;
-   S16 *pcm;
-
-   if (!wav)
-      wav = read_st(name, &size);
-   if (!wav || size < 44 || memcmp(wav, "RIFF", 4) || memcmp(wav + 8, "WAVEfmt ", 8)
-         || le16(wav + 20) != 1 || le32(wav + 24) != 22050)
-      goto error;
-   ch = le16(wav + 22);
-   bits = le16(wav + 34);
-   if ((ch != 1 && ch != 2) || (bits != 8 && bits != 16) || (bits == 8 && ch != 1))
-      goto error;
-   frames = le32(wav + 40) / (ch * bits / 8);
-   if (44 + frames * ch * (bits / 8) > size || !frames)
-      goto error;
-   a = calloc(1, sizeof *a);
-   pcm = malloc((size_t)frames * ch * sizeof *pcm);
-   if (!a || !pcm)
-   {
-      free(pcm);
-      goto error;
-   }
-   for (i = 0; i < frames * ch; i++)
-      pcm[i] = bits == 16 ? (S16)le16(wav + 44 + 2 * i) : (S16)(((S32)wav[44 + i] - 0x80) * 64);
-   a->s.buf = (U8 *)pcm;
-   a->s.len = frames;
-   a->s.dispose = FALSE;
-   a->stereo = ch == 2;
-   free(wav);
-   return &a->s;
-
-error:
-   free(a);
-   free(wav);
+   if (s >= &sounds[0].s && s <= &sounds[NIDS - 1].s)
+      return (amiga_sound_t *)s;
    return NULL;
 }
 
-/*
- * Playing
- */
-static void
-voice_end(voice_t *v)
+/* NULL for ent8.wav: the Amiga release has no such sound */
+sound_t *
+amiga_snd_load(const char *name)
 {
-   if (v->snd && v->snd->s.dispose)
-      syssnd_free(&v->snd->s);
-   v->snd = NULL;
-   v->pos = 0;
-   v->loop = 0;
+   unsigned i;
+   size_t n;
+   if (strncmp(name, "sounds/", 7))
+      return NULL;
+   name += 7;
+   n = strlen(name);
+   if (n < 5 || strcmp(name + n - 4, ".wav"))
+      return NULL;
+   for (i = 0; i < NIDS; i++)
+      if (strlen(names[i]) == n - 4 && !strncmp(names[i], name, n - 4))
+         return &sounds[i].s;
+   return NULL;
 }
 
-static void
-voice_start(voice_t *v, amiga_sound_t *a, S8 loop)
+void
+amiga_snd_free(sound_t *sound)
 {
-   if (v->snd && v->snd != a)
-      voice_end(v);
-   v->snd = a;
-   v->pos = 0;
-   v->loop = loop ? loop : 1;
+   (void)sound;   /* the ids are static */
 }
 
 static U8
-default_how(const sound_t *s)
+default_how(const amiga_sound_t *a)
 {
-   if (s == WAV_BULLET || s == WAV_EXPLODE)
-      return SYSSND_AS_BOTH;
-   if (s == WAV_PAD || s == WAV_JUMP || s == WAV_STICK || s == WAV_WALK
-         || s == WAV_CRAWL || s == WAV_BOMBSHHT || s == WAV_DIE)
-      return SYSSND_AS_RICK;
-   return SYSSND_AS_OTHER;
+   switch (a->id)
+   {
+      case 8: case 10:                               /* bullet, explode */
+         return SYSSND_AS_BOTH;
+      case 9: case 11: case 12: case 13: case 14: case 15: case 19:
+         return SYSSND_AS_RICK;
+      default:
+         return SYSSND_AS_OTHER;
+   }
 }
 
 S8
 amiga_snd_play(sound_t *sound, S8 loop, U8 how)
 {
-   amiga_sound_t *a = (amiga_sound_t *)sound;
-   S8 c = -1;
-
-   if (!sound || !sound->buf)
+   amiga_sound_t *a = as_amiga(sound);
+   if (!a || !ready)
       return -1;
-   if (a->stereo)
+   if (is_tune(a->id))
    {
-      /* a tune takes channels 1-3; an effect on channel 0 plays on */
-      unsigned v;
-      for (v = 1; v < VOICES; v++)
-         voice_end(&voice[v]);
-      voice_start(&music, a, loop);
-      return VOICES;
+      driver_play(a->id, loop < 0 ? 1 : 0);
+      return 0;
    }
-   if (music.loop)
-      return -1;   /* the driver starts no effect while a tune plays */
    if (how == SYSSND_AS_DEFAULT)
-      how = default_how(sound);
+      how = default_how(a);
    if (how == SYSSND_AS_RICK || how == SYSSND_AS_BOTH)
-      voice_start(&voice[c = RICK_VOICE], a, 1);
+      driver_play(a->id, 1);
    if (how == SYSSND_AS_OTHER || how == SYSSND_AS_BOTH)
-   {
-      voice_start(&voice[c = next_other], a, 1);
-      next_other = (U8)((next_other + 1) % 3);
-   }
-   (void)loop;   /* effects play once: the engine never repeats one */
-   return c;
+      driver_play(a->id, 0);
+   return 0;
 }
 
+/* the engine stops only its tune this way (game_stopmusic()) */
 void
 amiga_snd_stopsound(sound_t *sound)
 {
-   unsigned v;
-   if (!sound)
-      return;
-   for (v = 0; v < VOICES; v++)
-      if (voice[v].snd == (amiga_sound_t *)sound)
-         voice_end(&voice[v]);
-   if (music.snd == (amiga_sound_t *)sound)
-      voice_end(&music);
+   amiga_sound_t *a = as_amiga(sound);
+   if (a && is_tune(a->id) && peek8(MUSIC_ON) && peek8(MUSIC_ID) == a->id)
+      driver_stop();
 }
 
 void
 amiga_snd_stopall(void)
 {
-   unsigned v;
-   for (v = 0; v < VOICES; v++)
-      voice_end(&voice[v]);
-   voice_end(&music);
+   driver_stop();
 }
 
+/* only the tune playing is known: the driver keeps no per-effect state */
 int
 amiga_snd_isplaying(sound_t *sound)
 {
-   unsigned v;
-   for (v = 0; v < VOICES; v++)
-      if (voice[v].snd == (amiga_sound_t *)sound)
-         return 1;
-   return music.snd == (amiga_sound_t *)sound;
-}
-
-/* the next frame of a voice into its side; false once it has ended */
-static bool
-voice_next(voice_t *v, S32 *l, S32 *r, bool left)
-{
-   const S16 *pcm;
-   if (!v->loop)
-      return false;
-   if (v->pos >= v->snd->s.len)
-   {
-      if (v->loop > 0)
-         v->loop--;
-      if (!v->loop)
-         return false;
-      v->pos = 0;
-   }
-   pcm = (const S16 *)v->snd->s.buf;
-   if (v->snd->stereo)
-   {
-      *l += pcm[2 * v->pos];
-      *r += pcm[2 * v->pos + 1];
-   }
-   else if (left)
-      *l += pcm[v->pos];
-   else
-      *r += pcm[v->pos];
-   v->pos++;
-   return true;
+   amiga_sound_t *a = as_amiga(sound);
+   return a && is_tune(a->id) && peek8(MUSIC_ON) && peek8(MUSIC_ID) == a->id;
 }
 
 /*
- * vol / full is the user volume. The packages' level is doubled here, which
- * is PUAE's output level; the sum is clipped to 16 bits, as PUAE's output.
+ * vol / full is the user volume. Paula's output is PUAE's level; the sum is
+ * clipped to 16 bits.
  */
 void
 amiga_snd_mix(S16 *stream, int frames, S32 vol, S32 full, bool mute)
 {
-   int i;
-   unsigned v;
-
+   int i, k;
    for (i = 0; i < frames; i++)
    {
-      S32 l = 0, r = 0, ml, mr;
-      for (v = 0; v < VOICES; v++)
-         if (voice[v].loop && !voice_next(&voice[v], &l, &r, v == 0 || v == 3))
-            voice_end(&voice[v]);
-      if (music.loop && !voice_next(&music, &l, &r, true))
+      S16 l = 0, r = 0;
+      S32 ml, mr;
+      if (ready)
       {
-         /* a tune that ends stops every channel (the driver's stop all) */
-         amiga_snd_stopall();
+         if (--countdown == 0)
+         {
+            countdown = PER_TICK;
+            if (!snd_host_call(TICK, 0, 0))
+               ready = false;
+         }
+         for (k = 0; ready && k < 4 && paula_irq(&paula); k++)
+            if (!snd_host_interrupt(LEVEL4))
+               ready = false;
+         paula_render(&paula, chip_word, NULL, &l, &r);
       }
       /* each side keeps (100 + sep) / 200 of itself and takes the rest from
          the other, as xrick2-libretro */
-      ml = (l * (100 + sep) + r * (100 - sep)) / 100;   /* x2: PUAE's level */
-      mr = (r * (100 + sep) + l * (100 - sep)) / 100;
+      ml = ((S32)l * (100 + sep) + (S32)r * (100 - sep)) / 200;
+      mr = ((S32)r * (100 + sep) + (S32)l * (100 - sep)) / 200;
       ml = mute ? 0 : ml * vol / full;
       mr = mute ? 0 : mr * vol / full;
       stream[2 * i]     = (S16)(ml > 32767 ? 32767 : ml < -32768 ? -32768 : ml);
       stream[2 * i + 1] = (S16)(mr > 32767 ? 32767 : mr < -32768 ? -32768 : mr);
    }
+}
+
+/*
+ * Save states. The driver keeps all its state in its own block of chip RAM;
+ * the 68000 is idle between calls, so its registers are not needed.
+ */
+static void
+serial_paula_s32(serial_t *s, S32 *v)
+{
+   U32 t = (U32)*v;
+   serial_u32(s, &t);
+   if (!s->saving)
+      *v = (S32)t;
+}
+
+void
+amiga_snd_serialize(serial_t *s)
+{
+   U8 version = active ? 1 : 0;
+   unsigned c, k;
+
+   serial_u8(s, &version);
+   if (!s->saving && s->buf && version != (active ? 1 : 0))
+   {
+      s->failed = TRUE;   /* written by the other version */
+      return;
+   }
+   serial_bytes(s, snd_host_ram() + DRV_BASE, DRV_END - DRV_BASE);
+   for (c = 0; c < 4; c++)
+   {
+      paula_channel *ch = &paula.ch[c];
+      S8 smp = ch->sample;
+      serial_u32(s, &ch->lc);
+      serial_u16(s, &ch->len);
+      serial_u16(s, &ch->per);
+      serial_u16(s, &ch->vol);
+      serial_u8(s, &ch->active);
+      serial_u8(s, &ch->odd);
+      serial_u32(s, &ch->ptr);
+      serial_u32(s, &ch->left);
+      serial_u16(s, &ch->word);
+      serial_s8(s, &smp);
+      ch->sample = smp;
+      serial_u32(s, &ch->clocks);
+   }
+   serial_u16(s, &paula.dmacon);
+   serial_u16(s, &paula.intena);
+   serial_u16(s, &paula.intreq);
+   serial_u16(s, &paula.adkcon);
+   for (k = 0; k < 2; k++)
+   {
+      serial_paula_s32(s, &paula.lp_l[k]);
+      serial_paula_s32(s, &paula.lp_r[k]);
+      serial_paula_s32(s, &paula.hp_in[k]);
+      serial_paula_s32(s, &paula.hp_out[k]);
+   }
+   serial_u32(s, &countdown);
+   if (!s->saving && s->buf && !countdown)
+      countdown = PER_TICK;
 }
 
 /*
@@ -435,15 +439,10 @@ syssnd_entity_sound(U8 trigsnd)
 {
    if (active)
    {
-      /* the Amiga driver's ids, with bit 7 (a table flag) cleared */
+      /* the Amiga plays the table's byte as the sound id, bit 7 (a flag)
+         cleared; 0 is no sound */
       U8 id = trigsnd & 0x7f;
-      if (id == 0x08)
-         return WAV_BULLET;
-      if (id == 0x13)
-         return WAV_DIE;
-      if (id >= 0x14 && id <= 0x1c)   /* 0x1c: only from an ST save state */
-         return WAV_ENTITY[id - 0x14];
-      return NULL;
+      return id >= 8 && id < NIDS ? &sounds[id].s : NULL;
    }
    /* the reference's expression, guarded: an index outside WAV_ENTITY read
       past the array there */

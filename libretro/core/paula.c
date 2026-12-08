@@ -1,6 +1,6 @@
 /*
  * Paula audio model (see paula.h), copied from xrick2-libretro (8d0ebe4);
- * the changes are MAX_PERIOD and PAULA_OUTPUT_GAIN below.
+ * the only change is MAX_PERIOD below.
  *
  * Register behaviour follows the Amiga Hardware Reference Manual: SET/CLR
  * writes (bit 15) for DMACON, INTENA, INTREQ and ADKCON; the audio interrupt
@@ -33,10 +33,6 @@
    fit the 16.16 counter and became 0, which hung channel_level() (fixed in
    this copy; the RD1 music writes period 0, the RD2 driver never does). */
 #define MAX_PERIOD 0xffffu
-
-#ifndef PAULA_OUTPUT_GAIN
-#define PAULA_OUTPUT_GAIN 2      /* PUAE's output level */
-#endif
 
 /* custom register offsets */
 #define DMACONR 0x002
@@ -220,11 +216,10 @@ paula_render(paula_t *p, paula_read_word rd, void *user, int16_t *left, int16_t 
 	int32_t l = channel_level(p, 0, rd, user) + channel_level(p, 3, rd, user);
 	int32_t r = channel_level(p, 1, rd, user) + channel_level(p, 2, rd, user);
 	int s;
-	/* two channels at full volume reach +-16384; PUAE doubles it to use the
-	   range. rd1_render builds with PAULA_OUTPUT_GAIN 1 so that the stored WAVs
-	   never clip; the core applies PUAE's x2 when it mixes them. */
-	l *= PAULA_OUTPUT_GAIN;
-	r *= PAULA_OUTPUT_GAIN;
+	/* two channels at full volume reach +-16384; double it to use the range,
+	   as PUAE does */
+	l *= 2;
+	r *= 2;
 	for (s = 0; s < 2; s++) {
 		int32_t in_l = s ? p->lp_l[0] : l * 256, in_r = s ? p->lp_r[0] : r * 256;
 		p->lp_l[s] += (int32_t)(((int64_t)(in_l - p->lp_l[s]) * p->lp_k[s]) >> 16);

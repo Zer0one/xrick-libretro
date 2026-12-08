@@ -15,8 +15,8 @@ Addresses are those of the running game. The program is first decrypted
 $d04 bytes higher and then moved down; the tool accepts either place, and
 only an untouched copy (driver not yet started) matches the checksums.
 
-The output is the two ranges back to back (114512 bytes). It is input for the
-WAV renderer, not something to distribute.
+The output is the two ranges back to back (114512 bytes), amiga_sound.bin,
+which tools/make_data_amiga_zip.py packs into data.amiga.zip.
 
 Reference dump: No-Intro "Rick Dangerous (Europe).ipf" (CRC-32 7287f6b9).
 
