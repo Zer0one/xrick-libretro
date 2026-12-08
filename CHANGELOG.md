@@ -27,11 +27,32 @@ libretro/xrick-libretro at fcfde36.
   samples from the PUAE core (the disk is encrypted) and
   `tools/make_data_amiga_zip.py` packs them into `data.amiga.zip` and writes
   `libretro/core/data_amiga_manifest.h`.
+- `data.zip` gains a member, `st_sound.bin` (24991 bytes): the Atari ST
+  release's sound driver and its three samples. Upstream's members are
+  unchanged. See `docs/DATA_PACKAGE.md`.
+- With that member the Atari ST version runs the Atari ST release's own sound
+  driver, unmodified, in real time, on the same 68000 host as the Amiga one,
+  with AtariAudio's YM2149 and MFP 68901 (vendored in `deps/atariaudio`, C++),
+  calling it as the Atari ST game does (the Amiga game's calls: Rick's sounds
+  on the YM's channel C, the other effects on A and B in turn). The gun shot,
+  dynamite blast and Rick's death are the release's samples; ent8 is the
+  driver's sound 28. The tunes play at the original's speed, about 17% slower
+  than the reference WAVs. Without the member (an older `data.zip`), or if it
+  cannot be read (with a message), the WAVs play as before.
+- Save states include the Atari ST driver and chips when it plays. A state
+  loads only into the same sound (driver or WAVs). The state version is now
+  3: older states do not load.
+- Maintainer tools: `tools/extract_st_sound.py` captures the Atari ST driver
+  and samples from the Hatari core (`tools/st/hatari_ramdump.c`) and
+  `tools/make_data_zip.py` adds them to upstream's `data.zip` and writes
+  `libretro/core/data_st_manifest.h`.
 
 ### Changed
 
 - Entity wake-up sounds go through `syssnd_entity_sound()`, which keeps the
   reference mapping and no longer reads outside the sound table for an
   out-of-range sound byte.
+- The core is linked with the C++ compiler (`Makefile.libretro`, Android:
+  `jni/Android.mk`), for AtariAudio.
 - The first Amiga version, with sounds pre-rendered to WAV files (11 MB),
   was replaced by the driver itself (86 KB package) before any release.

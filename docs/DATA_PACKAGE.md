@@ -4,7 +4,7 @@ The core reads its game data from the frontend's system directory:
 
 | File | Needed | Content |
 | --- | --- | --- |
-| `system/xrick/data.zip` | always | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. |
+| `system/xrick/data.zip` | always | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
 | `system/xrick/data.amiga.zip` | for Game Version = Amiga | The Amiga release's sound driver and samples. |
 
 Both files are in the root of this repository.
@@ -75,9 +75,7 @@ and the tick phase; the 68000 is idle between calls, so its registers are not
 needed. The driver writes nowhere else (checked by rendering every sound). A
 state records the Game Version and loads only into the same one.
 
-The Atari ST version is unchanged: the reference mixer and data.zip's WAVs.
-The 68000 host is written so that the Atari ST's own driver (with a YM2149)
-can later use it too; see `ROADMAP.md`.
+The Atari ST version does not use any of this; see below.
 
 ### The driver
 
@@ -107,6 +105,85 @@ can later use it too; see `ROADMAP.md`.
 Ids 0-7 and 27 are music (three voices, channels 1-3); ids 8-26 are effects,
 sample id - 1 at period 716 (about 4954 Hz).
 
+## data.zip's st_sound.bin
+
+One member added to upstream's `data.zip`, after its 30 members, which are
+kept byte for byte: `st_sound.bin` (24991 bytes, CRC-32 `16d1c9f8`, SHA-1
+`a99f2ee4b0cbfbcbfd6583ba570f6a0821283f30`), the sound driver of the Atari ST
+release of *Rick Dangerous* (Firebird), with its tables and variables (Atari
+ST RAM $3464e-$365ac, 8030 bytes), followed by its three samples
+($3d9c4-$41c05, 16961 bytes), as they are before the driver first runs.
+
+The member is deflated (level 9) with a fixed timestamp and attributes, so the
+zip is reproducible with the same zlib: 1477298 bytes, SHA-1
+`db4aadc530968ea26cacbf415b155d20c071ab6b` (zlib 1.2.12; upstream's is
+1457440 bytes, SHA-1 `ecfc092fe6371dbf38e238a8ba5f90785b5db52d`).
+`libretro/core/data_st_manifest.h` records the member's name, size and
+CRC-32. In the Atari ST version the core plays the driver when `data.zip`'s
+central directory lists the member with that size and CRC-32, and checks the
+CRC again when it reads it at load; without the member it plays the WAVs, as
+the reference does, and a member that fails the read gets a message and the
+WAVs. The reference core ignores the member.
+
+## How the Atari ST version plays it
+
+`libretro/core/st_snd.c` puts the driver and samples at their Atari ST
+addresses in the RAM of the same 68000 host as the Amiga version
+(`libretro/core/snd_host.c`), with a YM2149 at $ff8800 and an MFP 68901 at
+$fffa00 (AtariAudio's, `deps/atariaudio`, behind `libretro/core/st_chips.cpp`),
+and runs the driver unmodified, in real time:
+
+- at load, as the game's boot does: install the Timer A handler, then stop
+  all;
+- every 1/50 s of output (the game's vertical blank handler), the driver's
+  tick;
+- whenever Timer A fires, its handler, which plays the samples: each byte
+  (unsigned, 0 ends the sample) becomes three writes to the YM's volume
+  registers from the driver's table; the samples run at 2457600 / 100 / 5 =
+  4915 Hz;
+- the engine's sound calls become calls to the driver's play routine with
+  the Atari ST game's arguments, the sound id and d1, which are the Amiga
+  game's (the table above): d1 = 1 puts an effect on the YM's channel C,
+  d1 = 0 on channels A and B in turn; d1 = 1 repeats a tune; the samples
+  ignore it.
+
+Everything else is the driver's: a new sound cuts the one on its channel,
+no effect starts while a tune or a sample plays, a tune stops a sample, a
+tune that ends stops everything, the envelopes and the tunes' sequencing.
+The output is AtariAudio's, raised by 4/3 to about Hatari's level, mono.
+
+The tunes play at the original's speed: the title tune repeats every 59.4 s,
+59.2 s in Hatari, where the reference's `tune5.wav` lasts 49.7 s. The WAVs,
+recorded from the Atari ST version, run about 17% fast; their samples are the
+release's at the right length.
+
+The engine's sounds map to the Amiga ids, plus `ent8.wav`, which is the
+driver's sound 28; the Atari ST's entity sound table is the reference's.
+
+Save states (state version 3) hold the driver's block of RAM, the YM2149 and
+MFP objects as bytes (this build's layout; AtariAudio's YM has one pointer,
+rebuilt after a load) and the tick phase. The driver writes nowhere else but
+the Timer A vector, which it sets once at load (checked by running every
+sound). A state records whether the driver played and loads only into the
+same sound.
+
+### The driver
+
+| Entry | Address |
+| --- | --- |
+| stop all | $3464e |
+| play (d0 = id, d1 = channel C / repeat) | $3470c |
+| tick, once per VBL | $3484a |
+| install the Timer A handler at $134, enable Timer A | $34a44 |
+| Timer A handler (samples) | $34a60 |
+| id table, 8 bytes per id (type: 0 tune, 1 YM effect, 2 sample) | $34946 |
+| Timer A control and data per sample rate | $34a2e |
+| mode (1: a tune plays), tune id | $34a40, $34a43 |
+
+The ids are the Amiga's (0-7 and 27 tunes, 8-26 effects) plus 28, `ent8`.
+Ids 8 (gun shot), 10 (blast) and 19 (Rick's death) are the samples, at
+$3d9c4 (7530 bytes), $3f730 (4277 bytes) and $407e6 (5150 bytes).
+
 ## Regenerating data.amiga.zip
 
 Maintainer tools, Python standard library and a C compiler; not needed to
@@ -135,3 +212,36 @@ it can for Rick Dangerous 2. It is captured from the running game instead:
        tools/make_data_amiga_zip.py --check   # the zip and header against the reference
 
 Disk images and captures are not part of the repository.
+
+## Regenerating data.zip's st_sound.bin
+
+Maintainer tools, Python standard library and a C compiler; not needed to
+build or use the core.
+
+The Atari ST disk boots its own loader (no file system) and assembles the
+game in RAM as it loads, using the driver's place as a buffer on the way, so
+the sound data is captured from the running game:
+
+1. `tools/extract_st_sound.py` boots the disk in the Hatari libretro core
+   (stock ST, the system directory's TOS, no input) through
+   `tools/st/hatari_ramdump.c`, which saves the two ranges whenever they
+   change, and takes them from the first moment at which both match their
+   recorded CRC-32 and SHA-1: after loading, a few frames before the driver
+   first runs. It needs the Hatari core and a system directory with the TOS
+   image the core loads by default (checked with TOS 1.04).
+
+       tools/extract_st_sound.py --image rick_dangerous_firebird.zip \
+           --core .../hatari_libretro.dylib --system .../system --output st_sound.bin
+
+   Reference dump: "Rick Dangerous - Firebird (UK) (France).stx" (Pasti, in
+   a zip with SHA-1 `09b13d85563501da6982d4767c6cdd4a9f2aa828`). Another
+   dump, a single-program conversion (`AUTO\RICKST.PRG`), holds the same
+   driver built for other addresses and the same samples.
+
+2. `tools/make_data_zip.py` checks `st_sound.bin` and upstream's `data.zip`,
+   writes the new `data.zip` and the manifest header.
+
+       tools/make_data_zip.py --base data.upstream.zip --sound st_sound.bin
+       tools/make_data_zip.py --check   # data.zip and header against the reference
+
+Disk images, TOS images and captures are not part of the repository.

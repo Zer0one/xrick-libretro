@@ -9,6 +9,7 @@
 #include "data.h"
 #include <retro_endianness.h>
 #include "amiga_snd.h"
+#include "st_snd.h"
 
 #define SYSSND_MIXVOLUME 128   /* full scale for the internal volume */
 
@@ -52,6 +53,12 @@ void syssnd_mix(S16 *stream, int frames)
    if (amiga_snd_active())
    {
       amiga_snd_mix(stream, frames, sndVol, SYSSND_MIXVOLUME, sndMute);
+      return;
+   }
+   /* so does the Atari ST version, when data.zip holds it (st_snd.c) */
+   if (st_snd_active())
+   {
+      st_snd_mix(stream, frames, sndVol, SYSSND_MIXVOLUME, sndMute);
       return;
    }
 
@@ -196,6 +203,8 @@ S8 syssnd_play(sound_t *sound, S8 loop)
       return -1;
    if (amiga_snd_active())
       return amiga_snd_play(sound, loop, SYSSND_AS_DEFAULT);
+   if (st_snd_active())
+      return st_snd_play(sound, loop, SYSSND_AS_DEFAULT);
 
    /* Reuse the channel this sound is already playing on if there is one,
     * otherwise take the first free channel.
@@ -242,6 +251,8 @@ syssnd_pause(U8 pause, U8 clear)
 
    if (clear == TRUE && amiga_snd_active())
       amiga_snd_stopall();
+   else if (clear == TRUE && st_snd_active())
+      st_snd_stopall();
    else if (clear == TRUE)
    {
       /* clear the snd/buf mirrors too: leaving them set behind a zeroed loop
@@ -259,8 +270,8 @@ syssnd_pause(U8 pause, U8 clear)
  */
 void syssnd_stopchan(S8 chan)
 {
-   if (amiga_snd_active())
-      return;   /* unused by the engine; the Amiga driver has no such channels */
+   if (amiga_snd_active() || st_snd_active())
+      return;   /* unused by the engine; the drivers have no such channels */
    if (chan < 0 || chan >= SYSSND_MIXCHANNELS)
       return;
 
@@ -283,6 +294,11 @@ void syssnd_stopsound(sound_t *sound)
       amiga_snd_stopsound(sound);
       return;
    }
+   if (st_snd_active())
+   {
+      st_snd_stopsound(sound);
+      return;
+   }
 
    for (i = 0; i < SYSSND_MIXCHANNELS; i++)
       if (channel[i].snd == sound) end_channel(i);
@@ -298,6 +314,8 @@ int syssnd_isplaying(sound_t *sound)
 
    if (amiga_snd_active())
       return amiga_snd_isplaying(sound);
+   if (st_snd_active())
+      return st_snd_isplaying(sound);
    playing = 0;
    for (i = 0; i < SYSSND_MIXCHANNELS; i++)
       if (channel[i].snd == sound)
@@ -317,6 +335,8 @@ syssnd_stopall(void)
 
 	if (amiga_snd_active())
 		amiga_snd_stopall();
+	if (st_snd_active())
+		st_snd_stopall();
 	for (i = 0; i < SYSSND_MIXCHANNELS; i++)
 		if (channel[i].snd)
          end_channel(i);
@@ -356,6 +376,9 @@ sound_t *syssnd_load(char *name)
    /* the Amiga version's sounds are its driver's ids (amiga_snd.c) */
    if (amiga_snd_active())
       return amiga_snd_load(name);
+   /* so are the Atari ST driver's (st_snd.c) */
+   if (st_snd_active())
+      return st_snd_load(name);
 
    s = malloc(sizeof(sound_t));
    f = data_file_open(name);
@@ -397,6 +420,8 @@ void syssnd_free(sound_t *s)
 		amiga_snd_free(s);   /* the Amiga version's sounds are driver ids */
 		return;
 	}
+	if (st_snd_active())
+		return;   /* so are the Atari ST driver's: static, nothing to free */
 	if (s->buf)
       free(s->buf);
 	s->buf = NULL;

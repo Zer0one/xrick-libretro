@@ -2,6 +2,7 @@
 #include <streams/file_stream.h>
 #include <file/file_path.h>
 #include <string/stdstring.h>
+#include <compat/strl.h>
 
 #ifdef _MSC_VER
 #include <compat/msvc.h>
@@ -16,6 +17,7 @@
 #include "ents.h"
 #include "system.h"
 #include "amiga_snd.h"
+#include "st_snd.h"
 
 #define VIDEO_WIDTH 256
 #define VIDEO_OFFSET_X ((WINDOW_WIDTH - VIDEO_WIDTH) >> 1)
@@ -429,18 +431,22 @@ void retro_run(void)
 
 bool retro_load_game(const struct retro_game_info *info)
 {
+   char data_path[1024];   /* the data.zip in use */
+
    if (!pixel_format_ok)
       return false;
 
    environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
          input_descriptors);
 
+   data_path[0] = '\0';
    if (info && !string_is_empty(info->path))
+   {
       snprintf(RPATH, sizeof(RPATH), "\"xrick\" \"-data\" \"%s\"", info->path);
+      strlcpy(data_path, info->path, sizeof(data_path));
+   }
    else
    {
-      char data_path[1024];
-      data_path[0] = '\0';
 
       fill_pathname_join_special_ext(data_path,
             RETRO_DIR, "xrick", "data", ".zip",
@@ -506,6 +512,19 @@ bool retro_load_game(const struct retro_game_info *info)
          };
          environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
       }
+      /* The Atari ST version plays its own driver when data.zip holds it
+       * (st_sound.bin), else the WAVs. A member that is there but cannot be
+       * read gets a message; no member is the older package, silently. */
+      if (amiga_snd_active())
+         st_snd_select(false, NULL);
+      else if (st_snd_present(data_path) && !st_snd_select(true, data_path))
+      {
+         struct retro_message msg = {
+            "data.zip: the Atari ST sound driver cannot be read, playing the WAV sounds",
+            180
+         };
+         environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+      }
    }
 
    memset(audio_buf, 0, sizeof(audio_buf));
@@ -534,6 +553,7 @@ void retro_unload_game(void)
 {
    freedata(); /* free cached data */
    amiga_snd_select(false, NULL);
+   st_snd_select(false, NULL);
    data_closepath();
    sys_shutdown();
 

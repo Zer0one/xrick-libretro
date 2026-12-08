@@ -35,14 +35,16 @@ enum
 
 /* For the engine (src/), each call commented there: */
 
-/* syssnd_play() with the Amiga channel choice; the Atari ST version ignores how */
+/* syssnd_play() with the Amiga channel choice; the Atari ST driver (st_snd.c)
+   takes the same choice, the WAV mixer ignores it */
 S8 syssnd_play_as(sound_t *sound, S8 loop, U8 how);
 /* a sound only the Amiga release plays; nothing in the Atari ST version */
 void syssnd_play_amiga(sound_t *sound, U8 how);
 /* the sound an entity plays when it wakes up (its entdata snd byte) */
 sound_t *syssnd_entity_sound(U8 trigsnd);
 /* the driver, Paula and the version in save states (a fixed size in both
-   versions; a state loads only into the version that wrote it) */
+   versions; a state loads only into the version that wrote it). The Atari
+   ST driver's part is st_snd_serialize(). */
 void amiga_snd_serialize(serial_t *s);
 
 /* For the libretro adapter: */

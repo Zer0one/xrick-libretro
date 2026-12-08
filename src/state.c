@@ -23,11 +23,14 @@
 /* xrick-libretro: the Amiga version's sound in states (reference fcfde36;
  * remove with the Amiga version) */
 #include "amiga_snd.h"
+/* xrick-libretro: the Atari ST driver's sound in states (reference fcfde36;
+ * remove with the Atari ST driver) */
+#include "st_snd.h"
 
 #define STATE_MAGIC   0x4B434952UL   /* 'RICK' */
-/* xrick-libretro: 2 adds the sound driver's state (amiga_snd_serialize());
- * reference fcfde36 had 1 */
-#define STATE_VERSION 2
+/* xrick-libretro: 2 added the Amiga driver's state (amiga_snd_serialize()),
+ * 3 the Atari ST driver's (st_snd_serialize()); reference fcfde36 had 1 */
+#define STATE_VERSION 3
 
 /*
  * Reserve n bytes and return where they live, or NULL if the buffer is out.
@@ -144,6 +147,12 @@ static void state_serialize(serial_t *s)
     * refused before anything is applied (reference fcfde36; remove with
     * the Amiga version) */
    amiga_snd_serialize(s);
+   if (s->failed)
+      return;
+   /* xrick-libretro: the same for the Atari ST driver, whose state holds
+    * whether it played (reference fcfde36; remove with the Atari ST
+    * driver) */
+   st_snd_serialize(s);
    if (s->failed)
       return;
 

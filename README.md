@@ -16,6 +16,15 @@ Without it `retro_load_game()` fails and the core reports the failure to the
 frontend rather than loading an empty session. The core takes no content file,
 so it can be started with "Start Core" / no game.
 
+The `data.zip` in this repository is upstream's package with one member
+added, `st_sound.bin` (25 KB): the sound driver of the Atari ST release of
+*Rick Dangerous* with its samples. With it, the Atari ST version plays that
+release's own sound: the core runs the driver, unmodified, on an emulated
+68000 with a YM2149 and the MFP's Timer A (AtariAudio), as the game calls it.
+An older `data.zip` without the member still works: the core then plays its
+WAV sounds, as the reference does. The tunes play at the original's speed,
+which is slower than those WAV recordings (they run about 17% fast).
+
 ### Amiga sounds (optional)
 
 `data.amiga.zip`, in this repository next to `data.zip`, holds the sound driver
@@ -35,9 +44,9 @@ for the package and how it is regenerated.
 ## Building
 
 The core builds from the standard libretro makefile with no external
-dependencies. zlib is vendored in `deps/libz` and the Musashi 68000 emulator
-(for the Amiga version's sound driver) in `deps/musashi`; nothing links
-against SDL.
+dependencies. zlib is vendored in `deps/libz`, the Musashi 68000 emulator
+(for the sound drivers) in `deps/musashi` and AtariAudio's YM2149 and MFP (for
+the Atari ST driver, C++) in `deps/atariaudio`; nothing links against SDL.
 
     make -f Makefile.libretro platform=unix
 
@@ -64,7 +73,7 @@ The default build is warning free.
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| Game Version | Atari ST | Atari ST: the reference sounds. Amiga: the Amiga release's sounds; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
+| Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
 | Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |
@@ -92,10 +101,11 @@ The default build is warning free.
 is not defined. Audio is 22050 Hz stereo, submitted as one batch of 882
 samples per frame — the rate divides exactly into the frame rate, so there is
 no drift or remainder to carry. The Atari ST version is mono (both sides
-equal); the Amiga version is stereo. In the Amiga version save states hold
-the sound driver too, so a state resumes the sound where it was; a state
-loads only into the Game Version that wrote it. In the Atari ST version, as
-in the reference, sound is not part of states.
+equal); the Amiga version is stereo. When a sound driver plays (Amiga, or
+Atari ST with the driver in `data.zip`), save states hold it too, so a state
+resumes the sound where it was; a state loads only into the same Game Version
+and, for Atari ST, the same sound (driver or WAVs). With the WAV sounds, as in
+the reference, sound is not part of states.
 
 ## Licence
 

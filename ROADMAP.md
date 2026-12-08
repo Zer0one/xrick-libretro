@@ -21,9 +21,12 @@
 
 ## Atari ST sounds
 
-- [ ] The Atari ST version on its original sound driver (68000 + YM2149,
-      AtariAudio), on the same 68000 host as the Amiga driver
-      (`libretro/core/snd_host.c`). Its data goes in `data.zip` as a new
-      member beside the WAVs; the core uses the driver when that member is
-      present and valid, and the WAVs otherwise, so an older `data.zip` keeps
-      working. Waits for the Atari ST dump.
+- [x] Analysis of the Atari ST release (Firebird disk, loader, sound
+      driver, data) and capture of the sound data from Hatari, verified by
+      SHA-1.
+- [x] The original driver in the core (Musashi 68000 + AtariAudio's YM2149
+      and MFP), on the same 68000 host as the Amiga driver; its data is a new
+      member of `data.zip` (`st_sound.bin`), the WAVs stay the fallback; sound
+      in save states.
+- [ ] Check in RetroArch and in game, by ear, against the Atari ST release
+      in Hatari.

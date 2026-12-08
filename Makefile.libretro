@@ -495,7 +495,7 @@ CFLAGS += -DINLINE="_inline"
 CXXFLAGS += -DINLINE="_inline"
 endif
 
-OBJECTS := $(SOURCES_C:.c=.o)
+OBJECTS := $(SOURCES_C:.c=.o) $(SOURCES_CXX:.cpp=.o)
 
 OBJOUT   = -o
 LINKOUT  = -o 
@@ -505,7 +505,7 @@ ifneq (,$(findstring msvc,$(platform)))
 	LINKOUT = -out:
 	LD = link.exe
 else
-	LD = $(CC)
+	LD = $(CXX)
 endif
 
 all: $(TARGET)
@@ -518,6 +518,9 @@ endif
 
 %.o: %.c
 	$(CC) $(CFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
 
 clean:
 	rm -f $(OBJECTS) $(TARGET) 

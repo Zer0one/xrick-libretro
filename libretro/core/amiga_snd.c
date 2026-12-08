@@ -25,6 +25,7 @@
 #include "snd_host.h"
 #include "paula.h"
 #include "amiga_snd.h"
+#include "st_snd.h"
 #include "data_amiga_manifest.h"
 
 #define RATE        22050u
@@ -373,6 +374,7 @@ serial_paula_s32(serial_t *s, S32 *v)
 void
 amiga_snd_serialize(serial_t *s)
 {
+   static U8 scratch[DRV_END - DRV_BASE];
    U8 version = active ? 1 : 0;
    unsigned c, k;
 
@@ -382,7 +384,8 @@ amiga_snd_serialize(serial_t *s)
       s->failed = TRUE;   /* written by the other version */
       return;
    }
-   serial_bytes(s, snd_host_ram() + DRV_BASE, DRV_END - DRV_BASE);
+   /* the 68000's RAM is the Atari ST driver's while that one plays */
+   serial_bytes(s, active ? snd_host_ram() + DRV_BASE : scratch, DRV_END - DRV_BASE);
    for (c = 0; c < 4; c++)
    {
       paula_channel *ch = &paula.ch[c];
@@ -424,6 +427,8 @@ syssnd_play_as(sound_t *sound, S8 loop, U8 how)
 {
    if (active)
       return amiga_snd_play(sound, loop, how);
+   if (st_snd_active())
+      return st_snd_play(sound, loop, how);
    return syssnd_play(sound, loop);
 }
 
@@ -444,6 +449,8 @@ syssnd_entity_sound(U8 trigsnd)
       U8 id = trigsnd & 0x7f;
       return id >= 8 && id < NIDS ? &sounds[id].s : NULL;
    }
+   if (st_snd_active())
+      return st_snd_entity_sound(trigsnd);
    /* the reference's expression, guarded: an index outside WAV_ENTITY read
       past the array there */
    {
