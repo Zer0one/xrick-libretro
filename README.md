@@ -16,6 +16,22 @@ Without it `retro_load_game()` fails and the core reports the failure to the
 frontend rather than loading an empty session. The core takes no content file,
 so it can be started with "Start Core" / no game.
 
+### Amiga sounds (optional)
+
+`data.amiga.zip`, in this repository next to `data.zip`, holds the sounds of
+the Amiga release of *Rick Dangerous*, rendered from that release's own sound
+driver. Install it beside `data.zip`:
+
+    system/xrick/data.amiga.zip
+
+The **Game Version** option then lists **Amiga**. The Amiga version is the
+same game with the Amiga release's sounds, played the way its driver plays
+them: four channels, Rick's sounds on the left channel 3, the other effects
+round robin over channels 0-2, the music on channels 1-3 with no effect
+starting while a tune plays, and the Amiga's entity sound table, including its
+empty-gun click. See `docs/DATA_PACKAGE.md` for the package and how it is
+regenerated.
+
 ## Building
 
 The core builds from the standard libretro makefile with no external
@@ -46,6 +62,8 @@ The default build is warning free.
 
 | Option | Default | Notes |
 | --- | --- | --- |
+| Game Version | Atari ST | Atari ST: the reference sounds. Amiga: the Amiga release's sounds; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
+| Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |
 | Cheat: Invulnerability Mode | disabled | Nothing kills Rick. May break game progression. |
@@ -71,7 +89,9 @@ The default build is warning free.
 320x200 at 25fps. RGB565 by default; XRGB8888 when `FRONTEND_SUPPORTS_RGB565`
 is not defined. Audio is 22050 Hz stereo, submitted as one batch of 882
 samples per frame — the rate divides exactly into the frame rate, so there is
-no drift or remainder to carry.
+no drift or remainder to carry. The Atari ST version is mono (both sides
+equal); the Amiga version is stereo. Sound is not part of save states: a state
+restores the game, and the next sounds start from silence.
 
 ## Licence
 

@@ -59,6 +59,41 @@ struct retro_core_option_v2_category option_cats_us[] = {
 };
 
 struct retro_core_option_v2_definition option_defs_us[] = {
+   /* xrick-libretro addition; must stay first: libretro-core.c lists Amiga
+      only when a valid data.amiga.zip is in the system directory
+      (setup_version_option()) */
+   {
+      "xrick_game_version",
+      "Game Version",
+      NULL,
+      "Atari ST: the reference game and sounds (system/xrick/data.zip). Amiga: the Amiga release's sounds, played on its four channels as its sound driver does; it also needs system/xrick/data.amiga.zip and is listed only when that file is there. Applies when the core is restarted.",
+      NULL,
+      NULL,
+      {
+         { "st",    "Atari ST" },
+         { "amiga", "Amiga" },
+         { NULL, NULL },
+      },
+      "st"
+   },
+   /* xrick-libretro addition; shown only when Game Version lists Amiga */
+   {
+      "xrick_amiga_stereo_separation",
+      "Amiga Stereo Separation",
+      NULL,
+      "Amiga version only. 100% is the Amiga's own stereo: channels 0 and 3 only on the left, 1 and 2 only on the right. Lower values blend each side into the other, for headphones; 0% is mono. Applies at once.",
+      NULL,
+      NULL,
+      {
+         { "100", "100%" },
+         { "75",  "75%" },
+         { "50",  "50%" },
+         { "25",  "25%" },
+         { "0",   "0%" },
+         { NULL, NULL },
+      },
+      "100"
+   },
    {
       "xrick_crop_borders",
       "Crop Borders",

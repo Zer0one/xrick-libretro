@@ -15,6 +15,7 @@
 #include "game.h"
 #include "ents.h"
 #include "system.h"
+#include "amiga_snd.h"
 
 #define VIDEO_WIDTH 256
 #define VIDEO_OFFSET_X ((WINDOW_WIDTH - VIDEO_WIDTH) >> 1)
@@ -72,6 +73,33 @@ static retro_environment_t environ_cb;
 bool libretro_supports_bitmasks = false;
 static bool pixel_format_ok        = false;
 
+/* Game Version (an addition): Amiga is listed only when a valid
+ * data.amiga.zip is in the system directory; Atari ST is the default */
+static bool amiga_listed = false;
+
+static void amiga_zip_path(char *path, size_t size, const char *system_dir)
+{
+   path[0] = '\0';
+   fill_pathname_join_special_ext(path, system_dir, "xrick", "data.amiga", ".zip", size);
+}
+
+static void setup_version_option(void)
+{
+   static const struct retro_core_option_value end = { NULL, NULL };
+   struct retro_core_option_v2_definition *d = &option_defs_us[0];
+   const char *system_dir = NULL;
+   char path[1024];
+
+   amiga_listed = false;
+   if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) && system_dir)
+   {
+      amiga_zip_path(path, sizeof(path), system_dir);
+      amiga_listed = path_is_valid(path) && amiga_snd_present(path);
+   }
+   if (!amiga_listed)
+      d->values[1] = end;
+}
+
 void retro_set_environment(retro_environment_t cb)
 {
    struct retro_vfs_interface_info vfs_iface_info;
@@ -82,12 +110,14 @@ void retro_set_environment(retro_environment_t cb)
 
    environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
 
-   libretro_set_core_options(environ_cb, &option_cats_supported);
-
+	/* before the option check reads the system directory */
 	vfs_iface_info.required_interface_version = 1;
 	vfs_iface_info.iface                      = NULL;
 	if (environ_cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &vfs_iface_info))
 		filestream_vfs_init(&vfs_iface_info);
+
+   setup_version_option();
+   libretro_set_core_options(environ_cb, &option_cats_supported);
 }
 
 static void update_variables(bool startup)
@@ -144,6 +174,17 @@ static void update_variables(bool startup)
        !string_is_empty(var.value) &&
        string_is_equal(var.value, "enabled"))
       retro_cheat3 = true;
+
+   /* Amiga Stereo Separation: shown only when Game Version lists Amiga;
+    * read in either version, used by the Amiga one, applied at once */
+   {
+      struct retro_core_option_display d = { "xrick_amiga_stereo_separation", amiga_listed };
+      environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   }
+   var.key   = "xrick_amiga_stereo_separation";
+   var.value = NULL;
+   amiga_snd_set_separation(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+         !string_is_empty(var.value) ? (unsigned)atoi(var.value) : 100);
 
    /* Check if cheat settings have changed */
    if ((retro_cheat1 != retro_cheat1_prev) ||
@@ -448,6 +489,25 @@ bool retro_load_game(const struct retro_game_info *info)
 
    update_variables(true);
 
+   /* Game Version: chosen here, on load, so a change applies when the core
+    * is restarted. The Amiga version needs data.amiga.zip in the system
+    * directory; without it the Atari ST version runs. */
+   {
+      struct retro_variable var = { "xrick_game_version", NULL };
+      char path[1024];
+      bool amiga = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+            !string_is_empty(var.value) && string_is_equal(var.value, "amiga");
+      amiga_zip_path(path, sizeof(path), RETRO_DIR);
+      if (!amiga_snd_select(amiga, path))
+      {
+         struct retro_message msg = {
+            "Amiga version: system/xrick/data.amiga.zip missing or invalid, playing the Atari ST version",
+            180
+         };
+         environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+      }
+   }
+
    memset(audio_buf, 0, sizeof(audio_buf));
 
    /* seed the buffer with the defaults; the frontend overwrites it with the
@@ -473,6 +533,7 @@ void freedata(void);
 void retro_unload_game(void)
 {
    freedata(); /* free cached data */
+   amiga_snd_select(false, NULL);
    data_closepath();
    sys_shutdown();
 

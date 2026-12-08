@@ -8,6 +8,7 @@
 #include "debug.h"
 #include "data.h"
 #include <retro_endianness.h>
+#include "amiga_snd.h"
 
 #define SYSSND_MIXVOLUME 128   /* full scale for the internal volume */
 
@@ -46,6 +47,13 @@ void syssnd_mix(S16 *stream, int frames)
    S32 acc;
    S16 s;
    int i;
+
+   /* the Amiga version has its own channel model (amiga_snd.c) */
+   if (amiga_snd_active())
+   {
+      amiga_snd_mix(stream, frames, sndVol, SYSSND_MIXVOLUME, sndMute);
+      return;
+   }
 
    for (i = 0; i < frames; i++)
    {
@@ -186,6 +194,8 @@ S8 syssnd_play(sound_t *sound, S8 loop)
       return -1;
    if (sound == NULL || sound->buf == NULL)
       return -1;
+   if (amiga_snd_active())
+      return amiga_snd_play(sound, loop, SYSSND_AS_DEFAULT);
 
    /* Reuse the channel this sound is already playing on if there is one,
     * otherwise take the first free channel.
@@ -230,7 +240,9 @@ syssnd_pause(U8 pause, U8 clear)
    if (!isAudioActive)
       return;
 
-   if (clear == TRUE)
+   if (clear == TRUE && amiga_snd_active())
+      amiga_snd_stopall();
+   else if (clear == TRUE)
    {
       /* clear the snd/buf mirrors too: leaving them set behind a zeroed loop
        * count leaves dangling pointers into sounds that may since be freed */
@@ -247,6 +259,8 @@ syssnd_pause(U8 pause, U8 clear)
  */
 void syssnd_stopchan(S8 chan)
 {
+   if (amiga_snd_active())
+      return;   /* unused by the engine; the Amiga model has no such channels */
    if (chan < 0 || chan >= SYSSND_MIXCHANNELS)
       return;
 
@@ -264,6 +278,11 @@ void syssnd_stopsound(sound_t *sound)
 
    if (!sound)
       return;
+   if (amiga_snd_active())
+   {
+      amiga_snd_stopsound(sound);
+      return;
+   }
 
    for (i = 0; i < SYSSND_MIXCHANNELS; i++)
       if (channel[i].snd == sound) end_channel(i);
@@ -277,6 +296,8 @@ int syssnd_isplaying(sound_t *sound)
 {
    U8 i, playing;
 
+   if (amiga_snd_active())
+      return amiga_snd_isplaying(sound);
    playing = 0;
    for (i = 0; i < SYSSND_MIXCHANNELS; i++)
       if (channel[i].snd == sound)
@@ -294,6 +315,8 @@ syssnd_stopall(void)
 {
 	U8 i;
 
+	if (amiga_snd_active())
+		amiga_snd_stopall();
 	for (i = 0; i < SYSSND_MIXCHANNELS; i++)
 		if (channel[i].snd)
          end_channel(i);
@@ -327,8 +350,15 @@ typedef struct
 sound_t *syssnd_load(char *name)
 {
    wavhead_t head;
-   sound_t *s     = malloc(sizeof(sound_t));
-   data_file_t *f = data_file_open(name);
+   sound_t *s;
+   data_file_t *f;
+
+   /* the Amiga version reads data.amiga.zip's 16-bit WAVs (amiga_snd.c) */
+   if (amiga_snd_active())
+      return amiga_snd_load(name);
+
+   s = malloc(sizeof(sound_t));
+   f = data_file_open(name);
 
    if (!s || !f)
       goto error;

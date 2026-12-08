@@ -23,6 +23,9 @@
 #include "control.h"
 #include "maps.h"
 #include "util.h"
+/* xrick-libretro: the Amiga version's channel choices (libretro/core/amiga_snd.h).
+ * Added on reference fcfde36; remove with the Amiga version. */
+#include "amiga_snd.h"
 
 /*
  * public vars
@@ -301,8 +304,15 @@ e_rick_action2(void)
     if (E_BULLET_ENT.n)
       return;
     /* else use a bullet, if any available */
-    if (!game_bullets)
+    if (!game_bullets) {
+      /* xrick-libretro: the Amiga release clicks (the fuse sound, on
+       * Rick's channel) when the gun is empty; nothing on the Atari ST
+       * (reference fcfde36: a bare return; remove with the Amiga version) */
+#ifdef ENABLE_SOUND
+      syssnd_play_amiga(WAV_BOMBSHHT, SYSSND_AS_RICK);
+#endif
       return;
+    }
 #ifdef ENABLE_CHEATS
     if (!game_cheat1)
       game_bullets--;

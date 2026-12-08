@@ -21,6 +21,9 @@
 #include "e_rick.h"
 #include "maps.h"
 #include "util.h"
+/* xrick-libretro: the Amiga version's channel choices (libretro/core/amiga_snd.h).
+ * Added on reference fcfde36; remove with the Amiga version. */
+#include "amiga_snd.h"
 
 /*
  * FIXME this is because the same structure is used
@@ -101,7 +104,10 @@ static void explode(U8 e)
 	ent_ents[e].cnt = SEQ_INIT;
 	ent_ents[e].n |= ENT_LETHAL;
 #ifdef ENABLE_SOUND
-	syssnd_play(WAV_EXPLODE, 1);
+	/* xrick-libretro: the Amiga release plays a box's blast on the next
+	 * of channels 0-2, the dynamite's on Rick's channel too (reference
+	 * fcfde36: syssnd_play(WAV_EXPLODE, 1); remove with the Amiga version) */
+	syssnd_play_as(WAV_EXPLODE, 1, SYSSND_AS_OTHER);
 #endif
 }
 

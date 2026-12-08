@@ -48,6 +48,7 @@ SOURCES_C := \
 	$(CORE_DIR)/src/sysarg.c \
 	$(CORE_DIR)/src/dat_snd.c \
 	$(CORE_DIR)/libretro/core/soundplay.c \
+	$(CORE_DIR)/libretro/core/amiga_snd.c \
 	$(CORE_DIR)/libretro/core/libretro-core.c \
 	$(CORE_DIR)/libretro/core/core-mapper.c
 

@@ -22,6 +22,9 @@
 #include "e_bullet.h"
 #include "maps.h"
 #include "util.h"
+/* xrick-libretro: the Amiga version's channel choices (libretro/core/amiga_snd.h).
+ * Added on reference fcfde36; remove with the Amiga version. */
+#include "amiga_snd.h"
 
 #define TYPE_1A (0x00)
 #define TYPE_1B (0xff)
@@ -74,7 +77,10 @@ e_them_gozombie(U8 e)
   ent_ents[e].front = TRUE;
   ent_ents[e].offsy = -0x0400;
 #ifdef ENABLE_SOUND
-  syssnd_play(WAV_DIE, 1);
+  /* xrick-libretro: an enemy's death goes on the next of the Amiga's
+   * channels 0-2, Rick's on channel 3 (reference fcfde36:
+   * syssnd_play(WAV_DIE, 1); remove with the Amiga version) */
+  syssnd_play_as(WAV_DIE, 1, SYSSND_AS_OTHER);
 #endif
   game_score += 50;
   if (ent_ents[e].flags & ENT_FLG_ONCE) {
@@ -684,7 +690,12 @@ e_them_t3_action2(U8 e)
 		* FIXME is it 8 of them, not 10?
 		* FIXME testing below...
 		*/
-		syssnd_play(WAV_ENTITY[(ent_ents[e].trigsnd & 0x1F) - 0x14], 1);
+		/* xrick-libretro: the sound comes from syssnd_entity_sound(), which
+		 * keeps this mapping for the Atari ST and adds the Amiga table's
+		 * other sounds (the gun shot, id 8) (reference fcfde36:
+		 * syssnd_play(WAV_ENTITY[(ent_ents[e].trigsnd & 0x1F) - 0x14], 1);
+		 * remove with the Amiga version) */
+		syssnd_play_as(syssnd_entity_sound(ent_ents[e].trigsnd), 1, SYSSND_AS_OTHER);
 		/*syssnd_play(WAV_ENTITY[0], 1);*/
 #endif
       ent_ents[e].n &= ~ENT_LETHAL;
