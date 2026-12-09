@@ -46,3 +46,7 @@
       arm64/x86_64, Windows x86_64).
 - [x] First CI runs on GitHub, all five platforms green: run 48232798899
       (b9a5d7a) and 48233208991 (26968f6, with the Amiga palette check).
+
+## Controls
+
+- [x] Start as Fire on the menu screens, ported from xrick2-libretro.

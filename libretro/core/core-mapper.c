@@ -46,6 +46,14 @@ char Key_Sate2[512];
 static bool fire_gun_pressed_prev     = false;
 static bool set_dynamite_pressed_prev = false;
 
+/* xrick-libretro addition, ported from xrick2-libretro (approved by Andrea
+ * on 2026-12-09; reference fcfde36 has none of it):
+ * - Start as Fire on the title, the map, game over and name entry, so it
+ *   starts the game; in a level it still pauses, but not while the press
+ *   that started the level is held (start_held_from_menu, saved in states).
+ */
+static bool start_held_from_menu = false;
+
 static retro_input_state_t input_state_cb;
 static retro_input_poll_t input_poll_cb;
 
@@ -128,6 +136,7 @@ void input_reset(void)
    memset(Key_Sate2, 0, sizeof(Key_Sate2));
    fire_gun_pressed_prev     = false;
    set_dynamite_pressed_prev = false;
+   start_held_from_menu      = false;
 }
 
 /*
@@ -151,6 +160,11 @@ void input_serialize(serial_t *s)
    t = (U8)set_dynamite_pressed_prev;
    serial_u8(s, &t);
    if (!s->saving) set_dynamite_pressed_prev = t ? true : false;
+
+   /* xrick-libretro: Start as Fire (see start_held_from_menu) */
+   t = (U8)start_held_from_menu;
+   serial_u8(s, &t);
+   if (!s->saving) start_held_from_menu = t ? true : false;
 }
 
 static void retro_key_down(unsigned short key)
@@ -277,7 +291,8 @@ int Retro_PollEvent(void)
 
    /* If we are currently in a menu-type screen,
     * then directions are registered normally and
-    * all face buttons trigger a 'fire' input */
+    * all face buttons trigger a 'fire' input
+    * (xrick-libretro: and Start, see start_held_from_menu) */
    if ((game_state == INTRO_MAIN) ||
        (game_state == INTRO_MAP) ||
        (game_state == GAMEOVER) ||
@@ -303,8 +318,14 @@ int Retro_PollEvent(void)
       Key_Sate[key] = (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_A)) ||
                       (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_B)) ||
                       (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_Y)) ||
-                      (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_X))    ? 0x80: 0;
+                      (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_X)) ||
+                      (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START)) ? 0x80: 0;
       key_latch(key);
+
+      /* Start pressed here (it starts the game) must not pause the level
+       * it leads to: Pause waits for its release */
+      if (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START))
+         start_held_from_menu = true;
 
       fire_gun_pressed_prev     = false;
       set_dynamite_pressed_prev = false;
@@ -376,13 +397,17 @@ int Retro_PollEvent(void)
                    !jump_pressed ? 0x80: 0;
    key_latch(key);
 
-   /* Pause */
-   key           = XRICK_KEY_PAUSE;
-   Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START) ? 0x80: 0;
-   key_latch(key);
-
    fire_gun_pressed_prev     = fire_gun_pressed;
    set_dynamite_pressed_prev = set_dynamite_pressed;
+
+   /* Pause (xrick-libretro: not while the Start press that started the
+    * level is held) */
+   if (!(joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START)))
+      start_held_from_menu = false;
+   key           = XRICK_KEY_PAUSE;
+   Key_Sate[key] = (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START)) &&
+                   !start_held_from_menu ? 0x80: 0;
+   key_latch(key);
 
    return 1;
 }

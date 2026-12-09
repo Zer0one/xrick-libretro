@@ -29,8 +29,9 @@
 
 #define STATE_MAGIC   0x4B434952UL   /* 'RICK' */
 /* xrick-libretro: 2 added the Amiga driver's state (amiga_snd_serialize()),
- * 3 the Atari ST driver's (st_snd_serialize()); reference fcfde36 had 1 */
-#define STATE_VERSION 3
+ * 3 the Atari ST driver's (st_snd_serialize()), 4 Start as Fire's latch
+ * (input_serialize()); reference fcfde36 had 1 */
+#define STATE_VERSION 4
 
 /*
  * Reserve n bytes and return where they live, or NULL if the buffer is out.

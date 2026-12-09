@@ -109,7 +109,11 @@ request, for Linux x86_64 and arm64, macOS arm64 and x86_64 and Windows x86_64
 | B | Fire gun |
 | X | Jab stick (hold with Left/Right) |
 | Y | Set dynamite |
-| Start | Pause |
+| Start | Pause; on the title, map, game over and name entry, starts the game |
+
+On the title, map, game over and name entry screens the D-Pad works normally
+and A, B, X, Y and Start all act as Fire. Start held from there into a level
+does not pause it until it is released.
 
 ## Core options
 
