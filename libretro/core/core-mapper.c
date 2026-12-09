@@ -53,13 +53,31 @@ static bool set_dynamite_pressed_prev = false;
  *   that started the level is held (start_held_from_menu, saved in states);
  * - "Modern Controls" (xrick_modern_controls, enabled by default: the
  *   reference mapping below); disabled, ST-style controls in a level: one
- *   Fire button (B, or A) and a free D-Pad, as the Atari ST joystick. */
+ *   Fire button (B, or A) and a free D-Pad, as the Atari ST joystick;
+ * - "D-Pad Up Jumps" (xrick_dpad_up_jumps, Modern Controls only, enabled by
+ *   default: the reference, where Up jumps). Disabled, only Jump (A) jumps:
+ *   up_dpad_only marks a poll whose Up comes from the D-Pad alone, and
+ *   e_rick.c drops that Up where it would jump, keeping it at a ladder.
+ *   Set by each poll and read by the frame that follows it in retro_run(),
+ *   so it is not part of a state. */
 static bool modern_controls = true;
+static bool dpad_up_jumps   = true;
 static bool start_held_from_menu = false;
+static U8   up_dpad_only = 0;
 
 void input_set_modern_controls(bool on)
 {
    modern_controls = on;
+}
+
+void input_set_dpad_up_jumps(bool on)
+{
+   dpad_up_jumps = on;
+}
+
+U8 xrick_libretro_up_is_dpad(void)
+{
+   return up_dpad_only;
 }
 
 static retro_input_state_t input_state_cb;
@@ -145,6 +163,7 @@ void input_reset(void)
    fire_gun_pressed_prev     = false;
    set_dynamite_pressed_prev = false;
    start_held_from_menu      = false;
+   up_dpad_only              = 0;
 }
 
 /*
@@ -297,6 +316,8 @@ int Retro_PollEvent(void)
          joypad_bits |= input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, i) ? (1 << i) : 0;
    }
 
+   up_dpad_only = 0;
+
    /* If we are currently in a menu-type screen,
     * then directions are registered normally and
     * all face buttons trigger a 'fire' input
@@ -388,6 +409,11 @@ int Retro_PollEvent(void)
                     (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_UP))) &&
                    !(set_dynamite_pressed || jab_stick_pressed) ? 0x80: 0;
    key_latch(key);
+
+   /* xrick-libretro: the Up just sent is the D-Pad's alone, not Jump's or
+    * Fire Gun's (see up_dpad_only) */
+   up_dpad_only = !dpad_up_jumps && Key_Sate[key] &&
+                  !(jump_pressed || (fire_gun_pressed && fire_gun_pressed_prev));
 
    /* Down is triggered when:
     * - 'Set Dynamite' is pressed (prev and current)

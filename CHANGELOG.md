@@ -30,6 +30,10 @@ libretro/xrick-libretro at fcfde36.
 - Modern Controls option (Input, enabled by default: the reference mapping).
   Disabled, a level is played with ST-style controls: one Fire button (B, or
   A) and a free D-Pad, as the Atari ST joystick (ported from xrick2-libretro).
+- D-Pad Up Jumps option (Input, Modern Controls only, enabled by default: the
+  reference). Disabled, only the Jump button jumps; the D-Pad's Up still
+  climbs ladders. A commented check in `src/e_rick.c` drops a D-Pad-only Up
+  where it would jump.
 - Amiga Stereo Separation option (100% default, 75, 50, 25, 0%), shown only
   when Amiga is listed.
 - In the Amiga version save states include the sound driver and Paula, so the

@@ -82,8 +82,8 @@ by `tools/make_data_zip.py --without-sound`). Each run saves states at ten
 points, loads them back over the running game, in the same process and in a
 second one, and checks that every following frame matches; that invalid
 states and the states of the other modes are refused, and that the game
-frames use the version's palette (Atari ST, or Amiga). One more run sets
-Modern Controls to disabled. In the WAV mode only
+frames use the version's palette (Atari ST, or Amiga). Two more runs set
+Modern Controls and D-Pad Up Jumps to disabled. In the WAV mode only
 the video is compared: as in the reference, the WAV mixer is not part of a
 state, so a sound playing when a state is loaded goes on from where it was.
 
@@ -120,6 +120,9 @@ With **Modern Controls** disabled, a level is played with ST-style controls,
 as with the Atari ST joystick: one Fire button (B, or A) and a free D-Pad. Hold
 Fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick.
 
+With **D-Pad Up Jumps** disabled (Modern Controls only), only A jumps: the
+D-Pad's Up still climbs ladders but no longer jumps.
+
 ## Core options
 
 | Option | Default | Notes |
@@ -128,6 +131,7 @@ Fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick.
 | Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
 | Modern Controls | enabled | Enabled: the dedicated buttons above. Disabled: ST-style controls (one Fire button, free D-Pad). Applies at once. |
+| D-Pad Up Jumps | enabled | Modern Controls only (hidden otherwise). Enabled: Up also jumps, as in the reference. Disabled: only the Jump button jumps; Up still climbs ladders. Applies at once. |
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |
 | Cheat: Invulnerability Mode | disabled | Nothing kills Rick. May break game progression. |
 | Cheat: Expose Mode | disabled | Highlights all entities on the map. |

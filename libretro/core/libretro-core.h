@@ -48,6 +48,7 @@ extern char Key_Sate2[512];
 /* xrick-libretro: control options (core-mapper.c; reference fcfde36) */
 #include <stdbool.h>
 void input_set_modern_controls(bool on);
+void input_set_dpad_up_jumps(bool on);
 
 
 

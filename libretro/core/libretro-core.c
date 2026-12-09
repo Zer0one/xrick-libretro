@@ -159,8 +159,14 @@ void retro_set_environment(retro_environment_t cb)
  * display callback, so they show or hide as soon as an option changes */
 static bool update_option_display(void)
 {
+   struct retro_variable var = { "xrick_modern_controls", NULL };
+   bool modern = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+         !string_is_empty(var.value) && string_is_equal(var.value, "disabled"));
    struct retro_core_option_display d;
 
+   d.key     = "xrick_dpad_up_jumps";
+   d.visible = modern;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Amiga Stereo Separation: shown only when Game Version lists Amiga */
    d.key     = "xrick_amiga_stereo_separation";
    d.visible = amiga_listed;
@@ -223,7 +229,7 @@ static void update_variables(bool startup)
        string_is_equal(var.value, "enabled"))
       retro_cheat3 = true;
 
-   /* xrick-libretro: Modern Controls, applied at once;
+   /* xrick-libretro: Modern Controls and D-Pad Up Jumps, applied at once;
     * the input descriptors follow Modern Controls */
    var.key   = "xrick_modern_controls";
    var.value = NULL;
@@ -236,6 +242,10 @@ static void update_variables(bool startup)
             modern_controls ? input_descriptors : input_descriptors_st);
       descriptors_modern = (int)modern_controls;
    }
+   var.key   = "xrick_dpad_up_jumps";
+   var.value = NULL;
+   input_set_dpad_up_jumps(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+         !string_is_empty(var.value) && string_is_equal(var.value, "disabled")));
    update_option_display();
 
    /* Amiga Stereo Separation: shown only when Game Version lists Amiga

@@ -114,13 +114,28 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled"
    },
-   /* xrick-libretro addition, ported from xrick2-libretro; the default is
-      the reference's mapping. */
+   /* xrick-libretro additions, ported from xrick2-libretro; the defaults are
+      the reference's mapping. libretro-core.c hides D-Pad Up Jumps while
+      Modern Controls is disabled. */
    {
       "xrick_modern_controls",
       "Modern Controls",
       "Modern Controls",
-      "Enabled: dedicated buttons as in the reference core (by default A Jump, B Fire Gun, Y Set Dynamite, X Jab Stick). Disabled: ST-style controls, one fire button (by default B, or A) and a free D-Pad, as the Atari ST joystick: hold fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick. Applies on return to the game, without a reset.",
+      "Enabled: dedicated buttons as in the reference core (by default A Jump, B Fire Gun, Y Set Dynamite, X Jab Stick), with the option below. Disabled: ST-style controls, one fire button (by default B, or A) and a free D-Pad, as the Atari ST joystick: hold fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick. Applies on return to the game, without a reset.",
+      NULL,
+      "input",
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "xrick_dpad_up_jumps",
+      "D-Pad Up Jumps",
+      "D-Pad Up Jumps",
+      "Modern Controls only. Enabled: Up also jumps, as in the reference core. Disabled: only the Jump button jumps; the D-Pad's Up still climbs ladders, but does not jump. Up can be mapped to another button in RetroArch's input settings.",
       NULL,
       "input",
       {

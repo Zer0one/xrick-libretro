@@ -52,3 +52,6 @@
 - [x] Start as Fire on the menu screens, ported from xrick2-libretro.
 - [x] Modern Controls (ST-style controls when disabled), ported from
       xrick2-libretro; enabled by default, the reference mapping.
+- [x] D-Pad Up Jumps, ported from xrick2-libretro; enabled by default, as in
+      the reference.
+- [ ] Windows CI: move from MSYS2 MINGW64 (deprecated) to UCRT64.

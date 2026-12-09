@@ -27,6 +27,13 @@
  * Added on reference fcfde36; remove with the Amiga version. */
 #include "amiga_snd.h"
 
+#ifdef __LIBRETRO__
+/* xrick-libretro: D-Pad Up Jumps disabled, an Up from the D-Pad alone
+ * (libretro/core/core-mapper.c). Added on reference fcfde36; remove with
+ * that option. */
+extern U8 xrick_libretro_up_is_dpad(void);
+#endif
+
 /*
  * public vars
  */
@@ -347,7 +354,14 @@ e_rick_action2(void)
    * NOT FIRING
    */
  firing_not:
-  if (control_status & CONTROL_UP) {  /* jump or climb */
+  if ((control_status & CONTROL_UP)
+#ifdef __LIBRETRO__
+      /* xrick-libretro: with D-Pad Up Jumps disabled, an Up from the D-Pad
+       * alone does not jump; at a ladder it still climbs (reference
+       * fcfde36; remove with that option) */
+      && ((env1 & MAP_EFLG_CLIMB) || !xrick_libretro_up_is_dpad())
+#endif
+      ) {  /* jump or climb */
     if (env1 & MAP_EFLG_CLIMB) {  /* climb */
       E_RICK_STSET(E_RICK_STCLIMB);
       return;
