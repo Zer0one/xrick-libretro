@@ -33,4 +33,7 @@
 
 ## Build, tests and CI
 
-- [x] Header dependencies, revision in the version string.
+- [x] Save-state test (`make -f Makefile.libretro test`) for the three sound
+      modes, with the repository's packages only.
+- [x] `tools/check_core.sh`, header dependencies, revision in the version
+      string.

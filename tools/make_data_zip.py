@@ -22,11 +22,18 @@ the core checks before it uses the driver.
 CRC-32s and sizes) and the new member's name, size, CRC-32 and SHA-1, not the
 zip's bytes, so another zlib does not fail it.
 
+--without-sound OUT writes a copy of data.zip without st_sound.bin, as the
+older package the core plays the WAVs from; upstream's members are checked by
+the same digest (their bytes are compressed again, so the zip itself is not
+upstream's byte for byte). `make -f Makefile.libretro test` uses it to test
+that mode with the repository's data only.
+
 Python standard library only.
 
 Usage:
   tools/make_data_zip.py --base data.upstream.zip --sound st_sound.bin
   tools/make_data_zip.py --check
+  tools/make_data_zip.py --without-sound OUT
 """
 
 import argparse
@@ -111,9 +118,23 @@ def main():
     ap.add_argument("--sound", help="st_sound.bin from tools/extract_st_sound.py")
     ap.add_argument("-o", "--output", default=DEFAULT_OUT, help="zip to write or check (default: %(default)s)")
     ap.add_argument("--check", action="store_true", help="verify the zip and the header instead of writing them")
+    ap.add_argument("--without-sound", metavar="OUT", help="write a copy of the zip without %s (upstream's members only)" % NAME)
     args = ap.parse_args()
 
     try:
+        if args.without_sound:
+            with zipfile.ZipFile(args.output) as z:
+                infos = [i for i in z.infolist() if i.filename != NAME]
+                if members_sha1(infos) != BASE_MEMBERS_SHA1:
+                    raise DataError("%s: the members other than %s are not upstream's" % (args.output, NAME))
+                with zipfile.ZipFile(args.without_sound, "w") as out:
+                    for i in infos:
+                        out.writestr(i, z.read(i), compress_type=i.compress_type)
+            with zipfile.ZipFile(args.without_sound) as z:
+                if members_sha1(z.infolist()) != BASE_MEMBERS_SHA1 or z.testzip() is not None:
+                    raise DataError("%s: written, but its members are not upstream's" % args.without_sound)
+            print("wrote %s: upstream's members, without %s" % (args.without_sound, NAME))
+            return
         if args.check:
             with zipfile.ZipFile(args.output) as z:
                 infos = z.infolist()

@@ -46,6 +46,16 @@ libretro/xrick-libretro at fcfde36.
   and samples from the Hatari core (`tools/st/hatari_ramdump.c`) and
   `tools/make_data_zip.py` adds them to upstream's `data.zip` and writes
   `libretro/core/data_st_manifest.h`.
+- Save-state test, `make -f Makefile.libretro test` (`tests/savestate_test.c`,
+  ported from xrick2-libretro): round trips through the libretro ABI, in one
+  process and across two, for the Atari ST driver, the Amiga driver and the
+  WAVs (video only there: the reference does not save the WAV mixer); invalid
+  states and the other modes' states must be refused. Uses only the
+  repository's packages; `tools/make_data_zip.py --without-sound` makes the
+  WAV-only `data.zip` it needs.
+- `tools/check_core.sh`: artifact checks for a built core (format,
+  architecture, exports, dependencies, revision and SHA-256; the core-info
+  check runs only if a `.info` file is in the tree, and there is none).
 - Header dependency tracking in `Makefile.libretro` (`-MMD -MP`, not with
   MSVC).
 

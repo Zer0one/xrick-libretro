@@ -62,6 +62,28 @@ git revision it was built from, as RetroArch shows it; `make` rebuilds
 they include (`-MMD -MP`, not with MSVC), so editing a header rebuilds what
 uses it.
 
+### Checks and tests
+
+    make -f Makefile.libretro test
+    tools/check_core.sh xrick_libretro.dylib arm64
+
+`make test` builds `tests/savestate_test.c` and drives the built core through
+the libretro ABI with a fixed input script, using only the repository's
+`data.zip` and `data.amiga.zip`, once per sound mode: the Atari ST driver, the
+Amiga driver and the WAVs (a copy of `data.zip` without `st_sound.bin`, made
+by `tools/make_data_zip.py --without-sound`). Each run saves states at ten
+points, loads them back over the running game, in the same process and in a
+second one, and checks that every following frame matches; that invalid
+states and the states of the other modes are refused. In the WAV mode only
+the video is compared: as in the reference, the WAV mixer is not part of a
+state, so a sound playing when a state is loaded goes on from where it was.
+
+`tools/check_core.sh CORE [ARCH]` checks a built core: format and
+architecture, exports (the 25 libretro entry points and nothing else),
+dependencies (only the system C/C++ runtime), and prints the revision and
+SHA-256. There is no `.info` file in this repository (libretro-core-info holds
+it), so the core-info check is skipped.
+
 ## Controls
 
 | RetroPad | Action |
