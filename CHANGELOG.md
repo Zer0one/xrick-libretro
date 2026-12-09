@@ -46,9 +46,18 @@ libretro/xrick-libretro at fcfde36.
   and samples from the Hatari core (`tools/st/hatari_ramdump.c`) and
   `tools/make_data_zip.py` adds them to upstream's `data.zip` and writes
   `libretro/core/data_st_manifest.h`.
+- Header dependency tracking in `Makefile.libretro` (`-MMD -MP`, not with
+  MSVC).
 
 ### Changed
 
+- The version RetroArch shows is `021212-Dev` followed by the git revision
+  (`Makefile.libretro`, rebuilt when the revision changes through
+  `tools/version_stamp.sh`); other build systems keep `021212-Dev`.
+- macOS builds export only the libretro API (`-exported_symbol _retro_*`), as
+  `link.T` already did elsewhere; they exported every global symbol.
+- Windows (MinGW) builds link the C++ runtime and winpthread statically, so
+  the DLL needs only Windows' own DLLs.
 - Entity wake-up sounds go through `syssnd_entity_sound()`, which keeps the
   reference mapping and no longer reads outside the sound table for an
   out-of-range sound byte.

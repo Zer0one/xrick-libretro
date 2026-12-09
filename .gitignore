@@ -25,3 +25,7 @@ xcuserdata
 *.i*86
 *.x86_64
 *.hex
+
+# xrick-libretro: header dependency files and test output
+*.d
+/build/

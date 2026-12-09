@@ -19,6 +19,13 @@ endif
 
 TARGET_NAME := xrick
 
+# xrick-libretro: the core reports the source revision as its library_version
+# (libretro-core.c), as xrick2-libretro does
+GIT_VERSION := $(shell git -C $(CORE_DIR) rev-parse --short HEAD 2>/dev/null)
+ifeq ($(GIT_VERSION),)
+  GIT_VERSION := unknown
+endif
+
 ifeq ($(STATIC_LINKING),1)
 EXT=a
 
@@ -84,7 +91,8 @@ else ifeq ($(platform),$(filter $(platform),classic_armv7_a7 unix-armv7-hardfloa
 else ifneq (,$(findstring osx,$(platform)))
    TARGET := $(TARGET_NAME)_libretro.dylib
    fpic := -fPIC
-   SHARED := -dynamiclib
+   # xrick-libretro: export only the libretro API, as link.T does elsewhere
+   SHARED := -dynamiclib -Wl,-exported_symbol,_retro_*
 
    ifeq ($(CROSS_COMPILE),1)
 	TARGET_RULE   = -target $(LIBRETRO_APPLE_PLATFORM) -isysroot $(LIBRETRO_APPLE_ISYSROOT)
@@ -444,7 +452,9 @@ else
 	CC ?= gcc
    PLATFLAGS := -DWIN32
    TARGET := $(TARGET_NAME)_libretro.dll
-   SHARED := -shared -static-libgcc -s -Wl,--version-script=$(CORE_DIR)/libretro/core/link.T -Wl,--no-undefined 
+   # xrick-libretro: -static and -static-libstdc++ link MinGW's C++ runtime and
+   # libwinpthread in, so the DLL (linked as C++) needs only Windows' own DLLs
+   SHARED := -shared -static -static-libgcc -static-libstdc++ -s -Wl,--version-script=$(CORE_DIR)/libretro/core/link.T -Wl,--no-undefined 
 endif
 
 ifeq ($(STATIC_LINKING),1)
@@ -480,7 +490,7 @@ ifeq ($(STATIC_LINKING),1)
 CFLAGS   += -DSTATIC_LINKING
 endif
 
-INCFLAGS_PLATFORM += -D__LIBRETRO__
+INCFLAGS_PLATFORM += -D__LIBRETRO__ -DGIT_VERSION=\"$(GIT_VERSION)\"
 
 CFLAGS   +=           $(INCFLAGS) $(INCFLAGS_PLATFORM)
 CXXFLAGS += $(CFLAGS) $(INCFLAGS) $(INCFLAGS_PLATFORM)
@@ -509,6 +519,20 @@ else
 endif
 
 all: $(TARGET)
+
+# xrick-libretro: libretro-core.c is rebuilt whenever the revision changes (a
+# stamp file rewritten only on a change), so a build made after a commit
+# reports that commit
+VERSION_STAMP := build/git_version.stamp
+$(shell sh $(CORE_DIR)/tools/version_stamp.sh $(VERSION_STAMP) $(GIT_VERSION))
+$(CORE_DIR)/libretro/core/libretro-core.o: $(VERSION_STAMP)
+
+# xrick-libretro: header dependencies; each object also writes a .d file, so
+# changing a header rebuilds the objects that include it (not with MSVC)
+ifeq (,$(findstring msvc,$(platform)))
+DEPFLAGS := -MMD -MP
+endif
+
 $(TARGET): $(OBJECTS)
 ifeq ($(STATIC_LINKING_LINK),1)
 	$(AR) rcs $@ $(OBJECTS) 
@@ -517,13 +541,18 @@ else
 endif
 
 %.o: %.c
-	$(CC) $(CFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
 
 %.o: %.cpp
-	$(CXX) $(CXXFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) $(fpic) $(PLATFLAGS) -c $(OBJOUT)$@ $<
+
+ifneq (,$(DEPFLAGS))
+-include $(OBJECTS:.o=.d)
+endif
 
 clean:
-	rm -f $(OBJECTS) $(TARGET) 
+	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET)
+	rm -rf build
 
 .PHONY: clean
 

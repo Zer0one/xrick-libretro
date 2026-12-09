@@ -30,3 +30,7 @@
       in save states.
 - [ ] Check in RetroArch and in game, by ear, against the Atari ST release
       in Hatari.
+
+## Build, tests and CI
+
+- [x] Header dependencies, revision in the version string.

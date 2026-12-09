@@ -19,6 +19,15 @@
 #include "amiga_snd.h"
 #include "st_snd.h"
 
+/* xrick-libretro: the reference's version followed by the source revision,
+   which Makefile.libretro passes as GIT_VERSION; other build systems keep the
+   reference's version alone (reference fcfde36: "021212-Dev") */
+#ifdef GIT_VERSION
+#define XRICK_LIBRARY_VERSION "021212-Dev " GIT_VERSION
+#else
+#define XRICK_LIBRARY_VERSION "021212-Dev"
+#endif
+
 #define VIDEO_WIDTH 256
 #define VIDEO_OFFSET_X ((WINDOW_WIDTH - VIDEO_WIDTH) >> 1)
 
@@ -329,7 +338,8 @@ void retro_get_system_info(struct retro_system_info *info)
 {
    memset(info, 0, sizeof(*info));
    info->library_name     = "xrick";
-   info->library_version  = "021212-Dev";
+   /* xrick-libretro: with the source revision (see XRICK_LIBRARY_VERSION) */
+   info->library_version  = XRICK_LIBRARY_VERSION;
    info->valid_extensions = "*|zip";
    info->need_fullpath    = true;
    info->block_extract    = true;

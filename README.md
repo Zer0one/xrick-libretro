@@ -56,6 +56,12 @@ Other targets include `windows_msvc2010_x64`, `vita`, `switch`, `libnx`,
 
 The default build is warning free.
 
+The core reports its version as `021212-Dev` (the reference's) followed by the
+git revision it was built from, as RetroArch shows it; `make` rebuilds
+`libretro-core.c` when the revision changes. Objects also track the headers
+they include (`-MMD -MP`, not with MSVC), so editing a header rebuilds what
+uses it.
+
 ## Controls
 
 | RetroPad | Action |
