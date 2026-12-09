@@ -7,13 +7,15 @@ libretro/xrick-libretro at fcfde36.
 
 ### Added
 
-- An image of the original Atari ST disk (raw `.st`, MSA, Pasti `.stx`, as
-  it is or zipped) can be loaded as content: the core decrypts the sound
-  driver from its sectors (`libretro/core/st_disk.c`, the image readers
-  ported from xrick2-libretro) and plays the Atari ST version with it,
-  without `data.zip`. Game Version is hidden meanwhile.
-  `tests/st_disk_test.c` tests the reader on synthetic images; the save-state
-  test can load content (`XRICK_TEST_CONTENT`).
+- An image of an original disk can be loaded as content, as it is or zipped:
+  the Atari ST disk (raw `.st`, MSA, Pasti `.stx`) plays the Atari ST
+  version, the Amiga disk (ADF) the Amiga version, each with the sound
+  driver the core decrypts from the disk's sectors
+  (`libretro/core/st_disk.c`, `amiga_disk.c`; the image readers are ported
+  from xrick2-libretro), with nothing in the system directory. Game Version
+  is hidden meanwhile. `tests/st_disk_test.c` and `tests/amiga_disk_test.c`
+  test the readers on synthetic images; the save-state test can load content
+  (`XRICK_TEST_CONTENT`).
 - Game Version option: Atari ST (the reference, default) or Amiga. Amiga is
   listed only when a valid `system/xrick/data.amiga.zip` is present, and
   applies when the core is restarted.

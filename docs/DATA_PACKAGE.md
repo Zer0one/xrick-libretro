@@ -4,11 +4,11 @@ The core reads its game data from the frontend's system directory:
 
 | File | Needed | Content |
 | --- | --- | --- |
-| `system/xrick/data.zip` | always, unless an Atari ST disk image is the content | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
+| `system/xrick/data.zip` | always, unless a disk image is the content | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
 | `system/xrick/data.amiga.zip` | for Game Version = Amiga | The Amiga release's sound driver and samples. |
 
-Both files are in the root of this repository. An image of the original
-Atari ST disk, loaded as content, can replace `data.zip` (see "Disk images").
+Both files are in the root of this repository. An image of an original
+disk, loaded as content, can replace them (see "Disk images").
 
 ## data.amiga.zip
 
@@ -187,10 +187,11 @@ $3d9c4 (7530 bytes), $3f730 (4277 bytes) and $407e6 (5150 bytes).
 
 ## Disk images
 
-Instead of `data.zip`, the Atari ST version can take its sound driver from an
-image of the original Firebird disk, loaded as content
-(`libretro/core/st_disk.c`). Nothing else comes from the disk: the graphics,
-maps and palette are compiled into the core.
+Instead of the packages, each version can take its sound driver from an image
+of its original disk, loaded as content: the Atari ST version from the
+Firebird disk (`libretro/core/st_disk.c`), the Amiga version from the
+original release's (`libretro/core/amiga_disk.c`). Nothing else comes from
+the disk: the graphics, maps and palette are compiled into the core.
 
 ### Atari ST
 
@@ -222,6 +223,25 @@ from its content.
 `tests/st_disk_test.c` builds a synthetic disk the same way, with the inverse
 of both layers, and checks the decoding, the three image formats and the
 refusal of truncated or malformed images.
+
+### Amiga
+
+The ADF holds no AmigaDOS filesystem. The boot block loads a first Copylock
+stage; the trackloader (sector 22) then reads 842 sectors from sector 100 to
+$152e0. That program starts with a second Copylock, which decrypts the rest
+in place and moves the program down by $d04 (no relocation). The encryption
+is one stream of long words from program offset `$d00` to `$4bf60`: `d` =
+`$007e3376` for the first, then `d = ((d + p_prev) << 1)`, plus 1 if bit 12
+xor bit 22, and the plain long word is `p = c + d`. Beyond `$4bf60` the
+program's data is zeros. The key is a constant: the protection is not run and
+its key track (cylinder 0, head 1) is not read.
+
+`amiga_sound.bin` is then the driver ($3ef32-$40166) and the samples
+($4761c-$62338) at their final addresses, byte for byte; the core accepts it
+only with the manifest's size and CRC-32. The ADF made from the No-Intro IPF
+"Rick Dangerous (Europe)" is this disk. The Kixx re-release and the cracked
+dumps are not read.
+`tests/amiga_disk_test.c` checks the decoding on a synthetic ADF.
 
 ## Regenerating data.amiga.zip
 

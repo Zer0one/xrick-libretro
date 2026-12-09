@@ -56,6 +56,9 @@ bool amiga_snd_present(const char *path);
    off. Also switches the entity sound table. Returns false (and stays off) if
    the package cannot be read. */
 bool amiga_snd_select(bool on, const char *path);
+/* xrick-libretro: play the driver from bin, amiga_sound.bin as a disk image
+   gives it (amiga_disk.h); false, and off, if the machine cannot start */
+bool amiga_snd_select_data(const U8 *bin);
 bool amiga_snd_active(void);
 /* Amiga Stereo Separation, 0-100 (100: the Amiga's own) */
 void amiga_snd_set_separation(unsigned percent);

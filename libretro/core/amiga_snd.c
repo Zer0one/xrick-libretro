@@ -173,11 +173,11 @@ amiga_snd_present(const char *path)
    return true;
 }
 
+static void placeholders(void);
+
 bool
 amiga_snd_select(bool on, const char *path)
 {
-   unsigned i;
-
    active = false;
    ready = false;
    if (on && path)
@@ -194,6 +194,25 @@ amiga_snd_select(bool on, const char *path)
       if (active)
          active = ready = machine_reset();
    }
+   placeholders();
+   return active == on;
+}
+
+/* xrick-libretro: the driver taken from a disk image (amiga_disk.c) */
+bool
+amiga_snd_select_data(const U8 *bin)
+{
+   memcpy(sound_bin, bin, SOUND_SIZE);
+   active = ready = machine_reset();
+   placeholders();
+   return active;
+}
+
+static void
+placeholders(void)
+{
+   unsigned i;
+
    for (i = 0; i < NIDS; i++)
    {
       sounds[i].s.buf = &placeholder;
@@ -202,7 +221,6 @@ amiga_snd_select(bool on, const char *path)
       sounds[i].id = (U8)i;
    }
    set_entity_table(active);
-   return active == on;
 }
 
 bool

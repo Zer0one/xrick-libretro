@@ -23,7 +23,7 @@
  *      through XRICK_TEST_EXPORT (the state of frame 400);
  * Core options other than Game Version come from XRICK_TEST_OPTIONS
  * ("key=value,..."), for the control options. XRICK_TEST_CONTENT names
- * content to load (an Atari ST disk image) instead of running contentless.
+ * content to load (a disk image) instead of running contentless.
  *
  *   6. with XRICK_TEST_PALETTE=st or amiga, the game palette is that
  *      version's: in the reference run, frames drawn only with the game

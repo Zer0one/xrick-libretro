@@ -19,6 +19,7 @@
 #include "amiga_snd.h"
 #include "st_snd.h"
 #include "st_disk.h"
+#include "amiga_disk.h"
 #include "unzip.h"
 #include "data_st_manifest.h"
 
@@ -111,13 +112,16 @@ static bool pixel_format_ok        = false;
  * data.amiga.zip is in the system directory; Atari ST is the default */
 static bool amiga_listed = false;
 
-/* xrick-libretro: the content is an image of the original Atari ST disk
- * (st_disk.h): the Atari ST version plays with the driver taken from it and
- * no data.zip (the rest of the game is compiled in); Game Version is hidden */
-enum { DISK_NONE, DISK_ST };
+/* xrick-libretro: the content is an image of an original disk: the Atari
+ * ST one (st_disk.h) plays the Atari ST version, the Amiga one (amiga_disk.h)
+ * the Amiga version, each with the driver taken from it and no package in
+ * the system directory (the rest of the game is compiled in); Game Version
+ * is hidden */
+enum { DISK_NONE, DISK_ST, DISK_AMIGA };
 static int disk_kind = DISK_NONE;
 static bool disk_loaded = false;
-static unsigned char disk_sound[ST_DISK_SOUND_SIZE];
+static unsigned char disk_sound[AMIGA_DISK_SOUND_SIZE > ST_DISK_SOUND_SIZE ?
+      AMIGA_DISK_SOUND_SIZE : ST_DISK_SOUND_SIZE];
 static const char *disk_format = NULL;
 /* a zip of content holds a member named as a disk image */
 static bool disk_image_named = false;
@@ -132,12 +136,17 @@ static bool image_extension(const char *path)
 {
    const char *ext = path_get_extension(path);
    return string_is_equal_noncase(ext, "st") || string_is_equal_noncase(ext, "msa") ||
-      string_is_equal_noncase(ext, "stx");
+      string_is_equal_noncase(ext, "stx") || string_is_equal_noncase(ext, "adf");
 }
 
 /* the image in buf: which disk, its driver in disk_sound */
 static int disk_from_image(const unsigned char *buf, size_t len)
 {
+   if (amiga_disk_extract(buf, len, disk_sound))
+   {
+      disk_format = "ADF";
+      return DISK_AMIGA;
+   }
    if (st_disk_extract(buf, len, disk_sound, &disk_format))
       return DISK_ST;
    return DISK_NONE;
@@ -264,9 +273,10 @@ static bool update_option_display(void)
    d.key     = "xrick_dpad_up_jumps";
    d.visible = modern;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
-   /* Amiga Stereo Separation: shown only when Game Version lists Amiga */
+   /* Amiga Stereo Separation: shown only when Game Version lists Amiga, or
+    * the content is the Amiga disk */
    d.key     = "xrick_amiga_stereo_separation";
-   d.visible = amiga_listed && !disk_loaded;
+   d.visible = disk_loaded ? disk_kind == DISK_AMIGA : amiga_listed;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Game Version: a disk image decides it */
    d.key     = "xrick_game_version";
@@ -500,7 +510,7 @@ void retro_get_system_info(struct retro_system_info *info)
    info->library_name     = "xrick";
    /* xrick-libretro: with the source revision (see XRICK_LIBRARY_VERSION) */
    info->library_version  = XRICK_LIBRARY_VERSION;
-   info->valid_extensions = "*|zip|st|msa|stx";
+   info->valid_extensions = "*|zip|st|msa|stx|adf";
    info->need_fullpath    = true;
    info->block_extract    = true;
 }
@@ -616,8 +626,8 @@ bool retro_load_game(const struct retro_game_info *info)
    disk_loaded = disk_kind != DISK_NONE;
    if (!disk_loaded && info && !string_is_empty(info->path))
    {
-      /* an image (or a zip of one) of another release or another game:
-       * refused, rather than taken for a data.zip */
+      /* an image (or a zip of one) of another release, a crack or another
+       * game: refused, rather than taken for a data.zip */
       if (image_extension(info->path) || disk_image_named)
       {
          show_message("Not an image of a Rick Dangerous disk this core can read");
@@ -688,7 +698,13 @@ bool retro_load_game(const struct retro_game_info *info)
       bool amiga = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
             !string_is_empty(var.value) && string_is_equal(var.value, "amiga");
       amiga_zip_path(path, sizeof(path), RETRO_DIR);
-      if (disk_kind == DISK_ST)
+      if (disk_kind == DISK_AMIGA)
+      {
+         /* xrick-libretro: the Amiga disk's own driver */
+         if (!amiga_snd_select_data(disk_sound))
+            show_message("Amiga disk: the sound driver cannot be started");
+      }
+      else if (disk_kind == DISK_ST)
       {
          /* xrick-libretro: the Atari ST disk's own driver */
          amiga_snd_select(false, NULL);

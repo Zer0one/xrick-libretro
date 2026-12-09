@@ -559,12 +559,14 @@ endif
 # the states of the modes run before it are refused, and that the game
 # palette is the version's (Atari ST, or Amiga in the Amiga version).
 # Two more runs set the control options away from their defaults.
-# The disk reader (tests/st_disk_test.c) runs first, on synthetic images.
-# XRICK_TEST_DISK=<image of the original Atari ST disk> (not in CI) adds a
+# The disk readers (tests/st_disk_test.c, tests/amiga_disk_test.c) run
+# first, on synthetic images. XRICK_TEST_DISK=<image of the original Atari ST
+# disk> and XRICK_TEST_ADF=<ADF of the original Amiga disk> (not in CI) add a
 # check of that image and a run with it as content and an empty system
-# directory; its run digest should be the Atari ST driver run's.
+# directory; its run digest should be the Atari ST (or Amiga) driver run's.
 TEST_BIN := build/savestate_test
 DISK_TEST_BIN := build/st_disk_test
+AMIGA_DISK_TEST_BIN := build/amiga_disk_test
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
 PYTHON ?= python3
@@ -577,9 +579,15 @@ $(DISK_TEST_BIN): tests/st_disk_test.c libretro/core/st_disk.c libretro/core/st_
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
 
-test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN)
+$(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libretro/core/amiga_disk.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
+
+test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN)
 	@echo "== Atari ST disk reader"
 	$(DISK_TEST_BIN) $(XRICK_TEST_DISK)
+	@echo "== Amiga disk reader"
+	$(AMIGA_DISK_TEST_BIN) $(XRICK_TEST_ADF)
 	@mkdir -p $(TEST_SYSTEM)/xrick $(TEST_SYSTEM_WAV)/xrick build/test_system_empty
 	cp data.zip data.amiga.zip $(TEST_SYSTEM)/xrick/
 	$(PYTHON) tools/make_data_zip.py --without-sound $(TEST_SYSTEM_WAV)/xrick/data.zip
@@ -598,6 +606,10 @@ test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN)
 ifneq ($(XRICK_TEST_DISK),)
 	@echo "== Atari ST disk image as content, empty system directory"
 	XRICK_TEST_PALETTE=st XRICK_TEST_CONTENT=$(XRICK_TEST_DISK) XRICK_TEST_FOREIGN=build/state_st_wav.bin,build/state_amiga.bin $(TEST_BIN) ./$(TARGET) build/test_system_empty
+endif
+ifneq ($(XRICK_TEST_ADF),)
+	@echo "== Amiga ADF as content, empty system directory"
+	XRICK_TEST_PALETTE=amiga XRICK_TEST_CONTENT=$(XRICK_TEST_ADF) XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) build/test_system_empty
 endif
 
 clean:
