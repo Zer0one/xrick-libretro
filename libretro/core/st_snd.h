@@ -29,6 +29,9 @@ bool st_snd_present(const char *path);
 /* on: play the driver from the zip at path (false, and off, if it cannot be
    read); off: the WAVs */
 bool st_snd_select(bool on, const char *path);
+/* xrick-libretro: play the driver from bin, st_sound.bin as a disk image
+   gives it (st_disk.h); false, and off, if the machine cannot start */
+bool st_snd_select_data(const U8 *bin);
 bool st_snd_active(void);
 
 /* For amiga_snd.c's engine calls and soundplay.c, only while st_snd_active(): */

@@ -36,6 +36,18 @@
 - [ ] Check in RetroArch and in game, by ear, against the Atari ST release
       in Hatari. The same method as for PUAE (above) applies.
 
+## Disk images
+
+- [x] Atari ST: the Firebird disk's two encryption layers and the program's
+      relocation, reproduced from the sectors with constants (no Copylock
+      run); `st_sound.bin` rebuilt byte for byte.
+- [x] Atari ST: raw, MSA and Pasti STX images (zipped too) as content, the
+      driver taken from the disk, no `data.zip` needed; Game Version hidden;
+      test on synthetic images.
+- [ ] Check in RetroArch with the original disk image.
+- [ ] Amiga: analysis of the Amiga release's Copylock, with an estimate
+      before going further; then an ADF alone giving the Amiga version.
+
 ## Build, tests and CI
 
 - [x] Save-state test (`make -f Makefile.libretro test`) for the three sound

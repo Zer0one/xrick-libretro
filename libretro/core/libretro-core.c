@@ -18,6 +18,9 @@
 #include "system.h"
 #include "amiga_snd.h"
 #include "st_snd.h"
+#include "st_disk.h"
+#include "unzip.h"
+#include "data_st_manifest.h"
 
 /* xrick-libretro: the reference's version followed by the source revision,
    which Makefile.libretro passes as GIT_VERSION; other build systems keep the
@@ -108,6 +111,100 @@ static bool pixel_format_ok        = false;
  * data.amiga.zip is in the system directory; Atari ST is the default */
 static bool amiga_listed = false;
 
+/* xrick-libretro: the content is an image of the original Atari ST disk
+ * (st_disk.h): the Atari ST version plays with the driver taken from it and
+ * no data.zip (the rest of the game is compiled in); Game Version is hidden */
+enum { DISK_NONE, DISK_ST };
+static int disk_kind = DISK_NONE;
+static bool disk_loaded = false;
+static unsigned char disk_sound[ST_DISK_SOUND_SIZE];
+static const char *disk_format = NULL;
+/* a zip of content holds a member named as a disk image */
+static bool disk_image_named = false;
+
+static void show_message(const char *text)
+{
+   struct retro_message msg = { text, 180 };
+   environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+}
+
+static bool image_extension(const char *path)
+{
+   const char *ext = path_get_extension(path);
+   return string_is_equal_noncase(ext, "st") || string_is_equal_noncase(ext, "msa") ||
+      string_is_equal_noncase(ext, "stx");
+}
+
+/* the image in buf: which disk, its driver in disk_sound */
+static int disk_from_image(const unsigned char *buf, size_t len)
+{
+   if (st_disk_extract(buf, len, disk_sound, &disk_format))
+      return DISK_ST;
+   return DISK_NONE;
+}
+
+#define DISK_MAX_SIZE (4u << 20)   /* larger than any image the readers take */
+
+/* the zip at path, if it holds no st_sound.bin (data.zip): the first member
+ * that is a disk image */
+static int disk_from_zip(const char *path)
+{
+   unz_file_info info;
+   int found = DISK_NONE;
+   int r;
+   unzFile z = unzOpen(path);
+
+   if (!z)
+      return DISK_NONE;
+   if (unzLocateFile(z, XRICK_DATA_ST_NAME, 1) == UNZ_OK)
+   {
+      unzClose(z);
+      return DISK_NONE;
+   }
+   for (r = unzGoToFirstFile(z); r == UNZ_OK && !found; r = unzGoToNextFile(z))
+   {
+      unsigned char *buf;
+      char name[256];
+      if (unzGetCurrentFileInfo(z, &info, name, sizeof(name), NULL, 0, NULL, 0) != UNZ_OK)
+         break;
+      if (image_extension(name))
+         disk_image_named = true;
+      if (!info.uncompressed_size || info.uncompressed_size > DISK_MAX_SIZE)
+         continue;
+      if (!(buf = (unsigned char *)malloc(info.uncompressed_size)))
+         break;
+      if (unzOpenCurrentFile(z) == UNZ_OK)
+      {
+         if (unzReadCurrentFile(z, buf, info.uncompressed_size) == (int)info.uncompressed_size
+               && unzCloseCurrentFile(z) == UNZ_OK)
+            found = disk_from_image(buf, info.uncompressed_size);
+         else
+            unzCloseCurrentFile(z);
+      }
+      free(buf);
+   }
+   unzClose(z);
+   return found;
+}
+
+/* reads the content at path as a disk image, zipped or not */
+static int disk_from_content(const char *path)
+{
+   void *buf = NULL;
+   int64_t len = 0;
+   int found;
+
+   if (string_is_empty(path))
+      return DISK_NONE;
+   if (string_is_equal_noncase(path_get_extension(path), "zip"))
+      return disk_from_zip(path);
+   if (!filestream_read_file(path, &buf, &len) || !buf)
+      return DISK_NONE;
+   found = len > 0 ? disk_from_image((const unsigned char *)buf, (size_t)len) : DISK_NONE;
+   free(buf);
+   return found;
+}
+
 static void amiga_zip_path(char *path, size_t size, const char *system_dir)
 {
    path[0] = '\0';
@@ -169,7 +266,11 @@ static bool update_option_display(void)
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Amiga Stereo Separation: shown only when Game Version lists Amiga */
    d.key     = "xrick_amiga_stereo_separation";
-   d.visible = amiga_listed;
+   d.visible = amiga_listed && !disk_loaded;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   /* Game Version: a disk image decides it */
+   d.key     = "xrick_game_version";
+   d.visible = !disk_loaded;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    return true;
 }
@@ -399,7 +500,7 @@ void retro_get_system_info(struct retro_system_info *info)
    info->library_name     = "xrick";
    /* xrick-libretro: with the source revision (see XRICK_LIBRARY_VERSION) */
    info->library_version  = XRICK_LIBRARY_VERSION;
-   info->valid_extensions = "*|zip";
+   info->valid_extensions = "*|zip|st|msa|stx";
    info->need_fullpath    = true;
    info->block_extract    = true;
 }
@@ -510,6 +611,19 @@ bool retro_load_game(const struct retro_game_info *info)
    descriptors_modern = -1;
 
    data_path[0] = '\0';
+   disk_image_named   = false;
+   disk_kind   = info ? disk_from_content(info->path) : DISK_NONE;
+   disk_loaded = disk_kind != DISK_NONE;
+   if (!disk_loaded && info && !string_is_empty(info->path))
+   {
+      /* an image (or a zip of one) of another release or another game:
+       * refused, rather than taken for a data.zip */
+      if (image_extension(info->path) || disk_image_named)
+      {
+         show_message("Not an image of a Rick Dangerous disk this core can read");
+         goto error;
+      }
+   }
    if (info && !string_is_empty(info->path))
    {
       snprintf(RPATH, sizeof(RPATH), "\"xrick\" \"-data\" \"%s\"", info->path);
@@ -574,7 +688,14 @@ bool retro_load_game(const struct retro_game_info *info)
       bool amiga = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
             !string_is_empty(var.value) && string_is_equal(var.value, "amiga");
       amiga_zip_path(path, sizeof(path), RETRO_DIR);
-      if (!amiga_snd_select(amiga, path))
+      if (disk_kind == DISK_ST)
+      {
+         /* xrick-libretro: the Atari ST disk's own driver */
+         amiga_snd_select(false, NULL);
+         if (!st_snd_select_data(disk_sound))
+            show_message("Atari ST disk: the sound driver cannot be started");
+      }
+      else if (!amiga_snd_select(amiga, path))
       {
          struct retro_message msg = {
             "Amiga version: system/xrick/data.amiga.zip missing or invalid, playing the Atari ST version",
@@ -585,7 +706,9 @@ bool retro_load_game(const struct retro_game_info *info)
       /* The Atari ST version plays its own driver when data.zip holds it
        * (st_sound.bin), else the WAVs. A member that is there but cannot be
        * read gets a message; no member is the older package, silently. */
-      if (amiga_snd_active())
+      if (disk_kind == DISK_ST)
+         ;
+      else if (amiga_snd_active())
          st_snd_select(false, NULL);
       else if (st_snd_present(data_path) && !st_snd_select(true, data_path))
       {
@@ -624,6 +747,8 @@ void retro_unload_game(void)
    freedata(); /* free cached data */
    amiga_snd_select(false, NULL);
    st_snd_select(false, NULL);
+   disk_loaded = false;
+   disk_kind   = DISK_NONE;
    data_closepath();
    sys_shutdown();
 

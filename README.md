@@ -13,8 +13,9 @@ directory:
     system/xrick/data.zip
 
 Without it `retro_load_game()` fails and the core reports the failure to the
-frontend rather than loading an empty session. The core takes no content file,
-so it can be started with "Start Core" / no game.
+frontend rather than loading an empty session. The core needs no content file,
+so it can be started with "Start Core" / no game; an image of the original
+Atari ST disk can be loaded as content instead (below).
 
 The `data.zip` in this repository is upstream's package with one member
 added, `st_sound.bin` (25 KB): the sound driver of the Atari ST release of
@@ -24,6 +25,19 @@ release's own sound: the core runs the driver, unmodified, on an emulated
 An older `data.zip` without the member still works: the core then plays its
 WAV sounds, as the reference does. The tunes play at the original's speed,
 which is slower than those WAV recordings (they run about 17% fast).
+
+### Original disk image (optional)
+
+An image of the original Atari ST disk of *Rick Dangerous* (Firebird) can be
+loaded as content: a raw `.st`, an MSA or a Pasti `.stx`, as it is or in a
+zip. The core then plays the Atari ST version with that disk's own sound
+driver, which it decrypts from the disk's sectors, and needs no `data.zip`:
+the graphics and levels are compiled in, and the WAV sounds are only the
+fallback for a missing driver. Game Version is hidden while an image is
+loaded. The image is recognised from its content and accepted only when the
+driver it gives matches `st_sound.bin` exactly; an image that is refused, or
+a zip holding one, gets a message and does not load. See
+`docs/DATA_PACKAGE.md`, "Disk images".
 
 ### Amiga sounds (optional)
 
@@ -74,7 +88,9 @@ uses it.
     make -f Makefile.libretro test
     tools/check_core.sh xrick_libretro.dylib arm64
 
-`make test` builds `tests/savestate_test.c` and drives the built core through
+`make test` first runs `tests/st_disk_test.c`, the disk reader's test on
+synthetic images (no part of the original disk is needed). It then builds
+`tests/savestate_test.c` and drives the built core through
 the libretro ABI with a fixed input script, using only the repository's
 `data.zip` and `data.amiga.zip`, once per sound mode: the Atari ST driver, the
 Amiga driver and the WAVs (a copy of `data.zip` without `st_sound.bin`, made
@@ -86,6 +102,10 @@ frames use the version's palette (Atari ST, or Amiga). Two more runs set
 Modern Controls and D-Pad Up Jumps to disabled. In the WAV mode only
 the video is compared: as in the reference, the WAV mixer is not part of a
 state, so a sound playing when a state is loaded goes on from where it was.
+With `XRICK_TEST_DISK=<image of the original Atari ST disk>` (not in CI)
+the disk test also checks that image, and one more run loads it as content
+with an empty system directory; its run digest should be the Atari ST driver
+run's.
 
 `tools/check_core.sh CORE [ARCH]` checks a built core: format and
 architecture, exports (the 25 libretro entry points and nothing else),

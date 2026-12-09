@@ -22,7 +22,8 @@
  *      named in XRICK_TEST_FOREIGN (comma-separated), which other runs wrote
  *      through XRICK_TEST_EXPORT (the state of frame 400);
  * Core options other than Game Version come from XRICK_TEST_OPTIONS
- * ("key=value,..."), for the control options.
+ * ("key=value,..."), for the control options. XRICK_TEST_CONTENT names
+ * content to load (an Atari ST disk image) instead of running contentless.
  *
  *   6. with XRICK_TEST_PALETTE=st or amiga, the game palette is that
  *      version's: in the reference run, frames drawn only with the game
@@ -337,7 +338,13 @@ core_open(const char *path)
   core.set_audio_sample_batch(audio_batch);
   core.set_input_poll(input_poll);
   core.set_input_state(input_state);
-  if (!core.load_game(NULL))
+  if (getenv("XRICK_TEST_CONTENT") && getenv("XRICK_TEST_CONTENT")[0]) {
+    struct retro_game_info info;
+    memset(&info, 0, sizeof info);
+    info.path = getenv("XRICK_TEST_CONTENT");
+    if (!core.load_game(&info))
+      die("retro_load_game failed on %s", info.path);
+  } else if (!core.load_game(NULL))
     die("retro_load_game failed (is %s/xrick/data.zip there?)", system_dir);
   frame_no = 0;
 }

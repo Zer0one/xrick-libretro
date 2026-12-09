@@ -559,7 +559,12 @@ endif
 # the states of the modes run before it are refused, and that the game
 # palette is the version's (Atari ST, or Amiga in the Amiga version).
 # Two more runs set the control options away from their defaults.
+# The disk reader (tests/st_disk_test.c) runs first, on synthetic images.
+# XRICK_TEST_DISK=<image of the original Atari ST disk> (not in CI) adds a
+# check of that image and a run with it as content and an empty system
+# directory; its run digest should be the Atari ST driver run's.
 TEST_BIN := build/savestate_test
+DISK_TEST_BIN := build/st_disk_test
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
 PYTHON ?= python3
@@ -568,8 +573,14 @@ $(TEST_BIN): tests/savestate_test.c
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro-common/include -o $@ $< $(if $(or $(findstring osx,$(platform)),$(findstring win,$(platform))),,-ldl)
 
-test: $(TARGET) $(TEST_BIN)
-	@mkdir -p $(TEST_SYSTEM)/xrick $(TEST_SYSTEM_WAV)/xrick
+$(DISK_TEST_BIN): tests/st_disk_test.c libretro/core/st_disk.c libretro/core/st_disk.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
+
+test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN)
+	@echo "== Atari ST disk reader"
+	$(DISK_TEST_BIN) $(XRICK_TEST_DISK)
+	@mkdir -p $(TEST_SYSTEM)/xrick $(TEST_SYSTEM_WAV)/xrick build/test_system_empty
 	cp data.zip data.amiga.zip $(TEST_SYSTEM)/xrick/
 	$(PYTHON) tools/make_data_zip.py --without-sound $(TEST_SYSTEM_WAV)/xrick/data.zip
 	@echo "== Atari ST driver"
@@ -584,6 +595,10 @@ test: $(TARGET) $(TEST_BIN)
 	XRICK_TEST_OPTIONS=xrick_modern_controls=disabled $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Amiga driver, D-Pad Up Jumps disabled"
 	XRICK_VERSION=amiga XRICK_TEST_PALETTE=amiga XRICK_TEST_OPTIONS=xrick_dpad_up_jumps=disabled $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+ifneq ($(XRICK_TEST_DISK),)
+	@echo "== Atari ST disk image as content, empty system directory"
+	XRICK_TEST_PALETTE=st XRICK_TEST_CONTENT=$(XRICK_TEST_DISK) XRICK_TEST_FOREIGN=build/state_st_wav.bin,build/state_amiga.bin $(TEST_BIN) ./$(TARGET) build/test_system_empty
+endif
 
 clean:
 	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET)

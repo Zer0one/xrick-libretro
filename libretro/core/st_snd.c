@@ -171,11 +171,11 @@ st_snd_present(const char *path)
    return true;
 }
 
+static void placeholders(void);
+
 bool
 st_snd_select(bool on, const char *path)
 {
-   unsigned i;
-
    active = false;
    ready = false;
    if (on)
@@ -192,6 +192,25 @@ st_snd_select(bool on, const char *path)
       if (active)
          active = ready = machine_reset();
    }
+   placeholders();
+   return active == on;
+}
+
+/* xrick-libretro: the driver taken from a disk image (st_disk.c) */
+bool
+st_snd_select_data(const U8 *bin)
+{
+   memcpy(sound_bin, bin, SOUND_SIZE);
+   active = ready = machine_reset();
+   placeholders();
+   return active;
+}
+
+static void
+placeholders(void)
+{
+   unsigned i;
+
    for (i = 0; i < NIDS; i++)
    {
       sounds[i].s.buf = &placeholder;
@@ -199,7 +218,6 @@ st_snd_select(bool on, const char *path)
       sounds[i].s.dispose = FALSE;
       sounds[i].id = (U8)i;
    }
-   return active == on;
 }
 
 bool

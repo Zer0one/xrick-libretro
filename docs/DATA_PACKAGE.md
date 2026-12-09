@@ -4,10 +4,11 @@ The core reads its game data from the frontend's system directory:
 
 | File | Needed | Content |
 | --- | --- | --- |
-| `system/xrick/data.zip` | always | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
+| `system/xrick/data.zip` | always, unless an Atari ST disk image is the content | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
 | `system/xrick/data.amiga.zip` | for Game Version = Amiga | The Amiga release's sound driver and samples. |
 
-Both files are in the root of this repository.
+Both files are in the root of this repository. An image of the original
+Atari ST disk, loaded as content, can replace `data.zip` (see "Disk images").
 
 ## data.amiga.zip
 
@@ -183,6 +184,44 @@ same sound.
 The ids are the Amiga's (0-7 and 27 tunes, 8-26 effects) plus 28, `ent8`.
 Ids 8 (gun shot), 10 (blast) and 19 (Rick's death) are the samples, at
 $3d9c4 (7530 bytes), $3f730 (4277 bytes) and $407e6 (5150 bytes).
+
+## Disk images
+
+Instead of `data.zip`, the Atari ST version can take its sound driver from an
+image of the original Firebird disk, loaded as content
+(`libretro/core/st_disk.c`). Nothing else comes from the disk: the graphics,
+maps and palette are compiled into the core.
+
+### Atari ST
+
+The disk is single-sided, 80 tracks of 10 sectors, protected by Rob
+Northen's Copylock. Its boot sector loads a loader (sectors 482-489), which
+reads the GEMDOS program file (sectors 20-481) through a sector hook. The
+program is encrypted twice:
+
+- layer 1, the hook: for each sector, a key `d` = `$4ce5c6de` with its low
+  word plus the logical sector number; for each long word `c`, `d` is shifted
+  left by one, plus 1 if bit 1 xor bit 21 of the shifted value is set, then
+  the plain long word is `p = c + d`, and `d += p`. The key is the value the
+  Copylock routine yields; it is a constant, so the protection track is
+  neither read nor needed;
+- layer 2, the game's own, one stream over the program text from layer-1
+  offset `$2d218`: `d` = `$2648a08a` for the first long word, then
+  `d = ((d + p_prev) << 1)`, plus 1 if bit 10, and `p = c + d`.
+
+The decrypted text holds the driver (text offset `$29bf8`, 8030 bytes) and the
+samples (16961 bytes, at Atari ST $3d9c4 once loaded), and the program's
+GEMDOS fixup table. The driver's absolute addresses are relocated through that
+table to the text base TOS 1.04 gives the game ($aa56); the result is
+`st_sound.bin`, byte for byte, and the core accepts it only with the
+manifest's size and CRC-32. Only sectors 361-481 are read, so any image whose
+sectors there are intact works: raw `.st`, MSA and Pasti `.stx` (the readers
+come from xrick2-libretro), or a zip holding one. The image is recognised
+from its content.
+
+`tests/st_disk_test.c` builds a synthetic disk the same way, with the inverse
+of both layers, and checks the decoding, the three image formats and the
+refusal of truncated or malformed images.
 
 ## Regenerating data.amiga.zip
 

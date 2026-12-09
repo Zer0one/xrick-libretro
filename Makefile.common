@@ -52,6 +52,7 @@ SOURCES_C := \
 	$(CORE_DIR)/libretro/core/soundplay.c \
 	$(CORE_DIR)/libretro/core/amiga_snd.c \
 	$(CORE_DIR)/libretro/core/st_snd.c \
+	$(CORE_DIR)/libretro/core/st_disk.c \
 	$(CORE_DIR)/libretro/core/snd_host.c \
 	$(CORE_DIR)/libretro/core/paula.c \
 	$(CORE_DIR)/libretro/core/libretro-core.c \
