@@ -15,22 +15,36 @@
 
 #include "system.h"
 
-/* forward declaration */
-extern long GetTicks(void);
+#include "state.h"
 
 /*
- * Return number of microseconds elapsed since first call
+ * Return number of milliseconds elapsed since the session started.
+ *
+ * xrick-libretro: counted in frames (sys_frame(), once per retro_run(), at
+ * the core's 25 frames a second) and saved in states, instead of the wall
+ * clock the reference reads (fcfde36: GetTicks(), gettimeofday()). The
+ * screens that wait (title, game over, name entry) then wait the same number
+ * of frames whatever the host does, so save states, rewind and run-ahead
+ * replay them exactly; the frontend drives the timing. Approved by Andrea on
+ * 2026-12-09. Remove only if the core goes back to the reference's clock.
  */
-static U32 sys_ticks_base = 0;
+#define SYS_FRAME_MS 40   /* 1000 / XRICK_FPS (libretro-core.c) */
+
+static U32 sys_frames = 0;
 
 U32 sys_gettime(void)
 {
-  U32 ticks = GetTicks();
+  return sys_frames * SYS_FRAME_MS;
+}
 
-  if (!sys_ticks_base)
-    sys_ticks_base = ticks;
+void sys_frame(void)
+{
+  sys_frames++;
+}
 
-  return ticks - sys_ticks_base;
+void sys_serialize(serial_t *s)
+{
+  serial_u32(s, &sys_frames);
 }
 
 /*
@@ -45,7 +59,7 @@ U32 sys_gettime(void)
  */
 int sys_init(int argc, char **argv)
 {
-	sys_ticks_base = 0;
+	sys_frames = 0;
 
 	if (sysarg_init(argc, argv) == -1)
 		return -1;

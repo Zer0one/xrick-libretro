@@ -109,7 +109,10 @@ by `tools/make_data_zip.py --without-sound`). Each run saves states at ten
 points, loads them back over the running game, in the same process and in a
 second one, and checks that every following frame matches; that invalid
 states and the states of the other modes are refused, and that the game
-frames use the version's palette (Atari ST, or Amiga). Two more runs set
+frames use the version's palette (Atari ST, or Amiga). The first run also
+replays its save on the GAME OVER screen slower than real time, past the
+screen's 4-second timeout, and must still match: the core's clock counts
+frames (see "Video and audio"). Two more runs set
 Modern Controls and D-Pad Up Jumps to disabled. In the WAV mode only
 the video is compared: as in the reference, the WAV mixer is not part of a
 state, so a sound playing when a state is loaded goes on from where it was.
@@ -194,6 +197,11 @@ Atari ST with the driver in `data.zip`), save states hold it too, so a state
 resumes the sound where it was; a state loads only into the same Game Version
 and, for Atari ST, the same sound (driver or WAVs). With the WAV sounds, as in
 the reference, sound is not part of states.
+
+The engine's clock counts frames (40 ms each) and is saved in states, where
+the reference reads the host's wall clock: the title, game over and name
+entry screens wait the same number of frames however fast the frontend runs,
+so save states, rewind and run-ahead replay them exactly.
 
 ## Licence
 

@@ -562,7 +562,9 @@ endif
 # tools/make_data_zip.py; video only, see the test). Each run also checks that
 # the states of the modes run before it are refused, and that the game
 # palette is the version's (Atari ST, or Amiga in the Amiga version).
-# Two more runs set the control options away from their defaults.
+# Two more runs set the control options away from their defaults. The
+# first run replays its GAME OVER save slower than real time (XRICK_TEST_SLOW),
+# past the screen's timeout: the core's clock counts frames.
 # The disk readers (tests/st_disk_test.c, tests/amiga_disk_test.c) run
 # first, on synthetic images. XRICK_TEST_DISK=<image of the original Atari ST
 # disk> and XRICK_TEST_ADF=<ADF of the original Amiga disk> (not in CI) add a
@@ -596,7 +598,7 @@ test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN)
 	cp data.zip data.amiga.zip $(TEST_SYSTEM)/xrick/
 	$(PYTHON) tools/make_data_zip.py --without-sound $(TEST_SYSTEM_WAV)/xrick/data.zip
 	@echo "== Atari ST driver"
-	XRICK_TEST_PALETTE=st XRICK_TEST_EXPORT=build/state_st_driver.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+	XRICK_TEST_PALETTE=st XRICK_TEST_EXPORT=build/state_st_driver.bin XRICK_TEST_SLOW=8810 $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Amiga driver"
 	XRICK_VERSION=amiga XRICK_TEST_PALETTE=amiga XRICK_TEST_FOREIGN=build/state_st_driver.bin XRICK_TEST_EXPORT=build/state_amiga.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Atari ST WAVs"

@@ -625,6 +625,8 @@ void retro_run(void)
 
    Retro_PollEvent();
 
+   /* xrick-libretro: one frame of the engine's clock (sys_gettime()) */
+   sys_frame();
    game_iterate();
 
    hscores_encode();

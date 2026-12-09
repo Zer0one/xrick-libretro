@@ -30,8 +30,10 @@
 #define STATE_MAGIC   0x4B434952UL   /* 'RICK' */
 /* xrick-libretro: 2 added the Amiga driver's state (amiga_snd_serialize()),
  * 3 the Atari ST driver's (st_snd_serialize()), 4 Start as Fire's latch
- * (input_serialize()); reference fcfde36 had 1 */
-#define STATE_VERSION 4
+ * (input_serialize()), 5 the frame clock (sys_serialize()), the tune
+ * playing and whether the full screen is to be redrawn (game_serialize());
+ * reference fcfde36 had 1 */
+#define STATE_VERSION 5
 
 /*
  * Reserve n bytes and return where they live, or NULL if the buffer is out.
@@ -158,6 +160,7 @@ static void state_serialize(serial_t *s)
       return;
 
    game_serialize(s);
+   sys_serialize(s);   /* xrick-libretro: the frame clock */
    input_serialize(s);
    control_serialize(s);
    draw_serialize(s);

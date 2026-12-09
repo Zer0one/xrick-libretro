@@ -10,7 +10,8 @@
  * script that starts games, plays them badly, pauses once, dies and goes
  * through game over and name entry. Checks:
  *
- *   1. round trip: at several frames A (boot, title, menus, play, pause) save,
+ *   1. round trip: at several frames A (boot, title, menus, play, pause, game
+ *      over) save,
  *      run to A+N recording a hash of every frame's video and audio, load the
  *      state, run to A+N again: every hash must match;
  *   2. a state saved right after loading is byte-identical to the one loaded;
@@ -24,6 +25,10 @@
  * Core options other than Game Version come from XRICK_TEST_OPTIONS
  * ("key=value,..."), for the control options. XRICK_TEST_CONTENT names
  * content to load (a disk image) instead of running contentless.
+ * XRICK_TEST_SLOW=<frame of a save> replays that save slower than real time
+ * for its first frames, past the screens' timeout: the core's clock counts
+ * frames, so the replay must still match (the reference's wall clock would
+ * time the screen out earlier).
  *
  *   6. with XRICK_TEST_PALETTE=st or amiga, the game palette is that
  *      version's: in the reference run, frames drawn only with the game
@@ -74,8 +79,27 @@ static const char *dlerror(void) { static char msg[32]; snprintf(msg, sizeof msg
 #define RUN_AFTER 400u              /* frames compared after each save */
 #define LAST_FRAME 9000u
 
-static const unsigned save_at[] = { 1, 30, 400, 1200, 2100, 2500, 3600, 5200, 7000, 8400 };
+/* 8810: on the GAME OVER screen in the default run (Atari ST driver, Modern
+   Controls), 33 frames before the script's Fire leaves it */
+static const unsigned save_at[] = { 1, 30, 400, 1200, 2100, 2500, 3600, 5200, 7000, 8400, 8810 };
 #define NSAVES (sizeof save_at / sizeof save_at[0])
+
+#define SLOW_FRAMES 40u             /* XRICK_TEST_SLOW: 40 x 120 ms, 4.8 s */
+#define SLOW_MS     120u
+static unsigned slow_at;
+
+static void
+sleep_ms(unsigned ms)
+{
+#ifdef _WIN32
+  Sleep(ms);
+#else
+  struct timespec t;
+  t.tv_sec = ms / 1000;
+  t.tv_nsec = (long)(ms % 1000) * 1000000L;
+  nanosleep(&t, NULL);
+#endif
+}
 
 /* ---- the core ---- */
 
@@ -445,6 +469,7 @@ main(int argc, char **argv)
     die("usage: savestate_test CORE SYSTEM_DIR [--child DIR]");
   system_dir = argv[2];
   video_only = getenv("XRICK_TEST_VIDEO_ONLY") && strcmp(getenv("XRICK_TEST_VIDEO_ONLY"), "1") == 0;
+  slow_at = getenv("XRICK_TEST_SLOW") ? (unsigned)atoi(getenv("XRICK_TEST_SLOW")) : 0;
   core_open(argv[1]);
   if (argc == 5 && strcmp(argv[3], "--child") == 0)
     return child(argv[4]);
@@ -513,9 +538,16 @@ main(int argc, char **argv)
           save_at[i], at, n);
     }
     free(st2);
-    for (k = 0; k < RUN_AFTER; k++)
+    for (k = 0; k < RUN_AFTER; k++) {
+      /* XRICK_TEST_SLOW: the replay of that save runs slower than real
+         time for SLOW_FRAMES frames, longer than the screens' 4-second
+         timeout; the game must still follow its frames, not the host's
+         clock */
+      if (slow_at && save_at[i] == slow_at && k < SLOW_FRAMES)
+        sleep_ms(SLOW_MS);
       if (run_frame() != hashes[save_at[i] + k])
         die("state of frame %u diverges %u frames after loading", save_at[i], k);
+    }
     printf("ok:   frame %u: %u frames identical after loading, load %.1f ms\n",
            save_at[i], RUN_AFTER, t);
 

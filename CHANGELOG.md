@@ -90,6 +90,12 @@ libretro/xrick-libretro at fcfde36.
 
 ### Changed
 
+- The engine's clock (`sys_gettime()`, which the title, game over and name
+  entry screens wait on) counts frames, 40 ms each, and is saved in states,
+  instead of reading the host's wall clock as the reference does. Those
+  screens now wait the same number of frames however fast the frontend runs,
+  so save states, rewind and run-ahead replay them exactly. The state
+  version is now 5.
 - The version RetroArch shows is `021212-Dev` followed by the git revision
   (`Makefile.libretro`, rebuilt when the revision changes through
   `tools/version_stamp.sh`); other build systems keep `021212-Dev`.
@@ -107,6 +113,10 @@ libretro/xrick-libretro at fcfde36.
 
 ### Fixed
 
+- A state saved on a screen that keeps the full-screen redraw (game over,
+  name entry) now keeps it: the screen's last frame was not shown after
+  loading. The tune playing with a driver is saved too, so the next tune
+  stops it as in the original run.
 - A state loaded while a sound driver was not in use (the Amiga driver in the
   Atari ST version, the Atari ST driver in the Amiga version or with the
   WAVs) set that driver's tick countdown, so a state saved right after

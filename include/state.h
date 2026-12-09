@@ -34,6 +34,8 @@ extern void serial_bytes(serial_t *s, void *p, U32 n);
 
 extern void input_reset(void);
 extern void input_serialize(serial_t *s);
+/* xrick-libretro: the frame clock (system.c) */
+extern void sys_serialize(serial_t *s);
 
 extern U32 state_size(void);
 extern int state_save(void *buf, U32 size);

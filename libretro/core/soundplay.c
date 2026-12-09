@@ -367,6 +367,16 @@ typedef struct
 /*
  * Load a sound.
  */
+/* xrick-libretro: for game.c's state, the tune playing: a driver's sounds
+ * are fixed objects, found again by name; the WAV mixer's are allocated per
+ * load and not in states */
+sound_t *syssnd_state_sound(char *name)
+{
+   if (amiga_snd_active() || st_snd_active())
+      return syssnd_load(name);
+   return NULL;
+}
+
 sound_t *syssnd_load(char *name)
 {
    wavhead_t head;

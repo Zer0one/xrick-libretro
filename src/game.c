@@ -12,6 +12,7 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "system.h"
 #include "config.h"
@@ -109,6 +110,8 @@ sound_t *WAV_ENTITY[10];
 static U8 isave_frow;
 #ifdef ENABLE_SOUND
 static sound_t *music_snd = NULL;
+/* xrick-libretro: the name music_snd was loaded by, for states */
+static char *music_name = NULL;
 #endif
 
 
@@ -609,6 +612,7 @@ game_setmusic(char *name, U8 loop)
 	if (music_snd)
 		game_stopmusic();
 	music_snd = syssnd_load(name);
+	music_name = music_snd ? name : NULL;
 	if (music_snd)
 	{
 		music_snd->dispose = TRUE; /* music is always "fire and forget" */
@@ -621,6 +625,7 @@ game_stopmusic(void)
 {
 	syssnd_stopsound(music_snd);
 	music_snd = NULL;
+	music_name = NULL;
 }
 #endif
 
@@ -735,6 +740,7 @@ void freedata(void)
 #ifdef ENABLE_SOUND
 	syssnd_stopall();
 	music_snd = NULL;   /* stopall() may already have disposed of it */
+	music_name = NULL;
 	syssnd_free(WAV_GAMEOVER); WAV_GAMEOVER = NULL;
 	syssnd_free(WAV_SBONUS2); WAV_SBONUS2 = NULL;
 	syssnd_free(WAV_BULLET); WAV_BULLET = NULL;
@@ -793,6 +799,7 @@ void game_resetState(void)
   game_rects    = NULL;
   isave_frow    = 0;
   music_snd     = NULL;
+  music_name    = NULL;
 
   control_reset();
   draw_reset();
@@ -836,13 +843,56 @@ void game_serialize(serial_t *s)
   serial_u8(s, &game_cheat3);
   serial_u8(s, &isave_frow);
 
-  if (!s->saving)
+  /* game_rects is a pointer, mostly into a list that is rebuilt every frame,
+   * so it can not travel in the state as it is. One value outlives its frame:
+   * &draw_SCREENRECT, which a screen sets once and keeps for its next frames
+   * (game over, name entry, ...); its last frame (sysvid_clear()) is shown
+   * only through it. xrick-libretro: so whether it is set travels (state
+   * version 5); any other list is rebuilt before it is drawn. Reference
+   * fcfde36 has no states. */
+#ifdef ENABLE_SOUND
+  /* xrick-libretro: the tune playing (state version 5). music_snd is a
+   * pointer: it travels as the name it was loaded by. With a driver the
+   * name gives the same sound back (syssnd_state_sound()); the WAV mixer is
+   * not in states (reference fcfde36), so there music_snd is cleared, as
+   * before, and only the name is kept. */
   {
-    /* game_rects is a pointer into a list that is rebuilt every frame, so it
-     * can not travel in the state. sysvid_serialize() has already repainted
-     * the whole screen, so there is nothing outstanding to draw. */
-    game_rects = NULL;
-    draw_STATUSRECT.next = NULL;
+    char name[32];
+    U8 n = 0;
+    memset(name, 0, sizeof name);
+    if (s->saving && music_name && strlen(music_name) < sizeof name)
+    {
+      n = (U8)strlen(music_name);
+      memcpy(name, music_name, n);
+    }
+    serial_u8(s, &n);
+    serial_bytes(s, name, sizeof name);
+    if (!s->saving)
+    {
+      music_snd  = NULL;
+      music_name = NULL;
+      if (n && n < sizeof name)
+      {
+        static char loaded[32];
+        memcpy(loaded, name, sizeof loaded);
+        loaded[n] = '\0';
+        music_snd  = syssnd_state_sound(loaded);
+        music_name = loaded;
+      }
+    }
+  }
+#endif
+
+  {
+    U8 full = (U8)(game_rects == &draw_SCREENRECT);
+    serial_u8(s, &full);
+    if (!s->saving)
+    {
+      /* sysvid_serialize() repaints the whole screen, so nothing else is
+       * outstanding to draw */
+      game_rects = full ? &draw_SCREENRECT : NULL;
+      draw_STATUSRECT.next = NULL;
+    }
   }
 }
 

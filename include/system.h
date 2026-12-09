@@ -62,6 +62,8 @@ typedef signed int S32;           /* 32 bits signed   */
 extern int sys_init(int, char **);
 extern void sys_shutdown(void);
 extern U32 sys_gettime(void);
+/* xrick-libretro: the frame clock (system.c) */
+extern void sys_frame(void);
 
 /*
  * video section
@@ -102,6 +104,9 @@ extern void syssnd_stopall();
 extern int syssnd_isplaying(sound_t *);
 extern sound_t *syssnd_load(char *name);
 extern void syssnd_free(sound_t *);
+/* xrick-libretro: the driver's sound for name, NULL with the WAV mixer
+   (soundplay.c; for states) */
+extern sound_t *syssnd_state_sound(char *name);
 #endif
 
 /*
