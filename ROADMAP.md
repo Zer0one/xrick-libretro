@@ -10,6 +10,9 @@
       states; `data.amiga.zip` holds only the driver and samples.
 - [ ] Check in RetroArch and in game, by ear, against the Amiga release in
       PUAE.
+      Method to reuse from xrick2-libretro: play each effect from the same
+      silent screen through a VBL hook, in PUAE and in the core, and compare
+      level, envelope and frequency bands.
 - [ ] Optional: static Copylock decryption so tools/extract_amiga_sound.py
       reads the ADF directly instead of a PUAE capture: capture the 32-bit
       Copylock key during a PUAE run, reconstruct the keystream by tracing the
@@ -29,7 +32,7 @@
       member of `data.zip` (`st_sound.bin`), the WAVs stay the fallback; sound
       in save states.
 - [ ] Check in RetroArch and in game, by ear, against the Atari ST release
-      in Hatari.
+      in Hatari. The same method as for PUAE (above) applies.
 
 ## Build, tests and CI
 
@@ -37,3 +40,6 @@
       modes, with the repository's packages only.
 - [x] `tools/check_core.sh`, header dependencies, revision in the version
       string.
+- [x] GitHub Actions on five platforms (Linux x86_64/arm64, macOS
+      arm64/x86_64, Windows x86_64).
+- [ ] First CI run on GitHub: Linux and Windows were not built locally.

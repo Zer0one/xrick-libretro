@@ -84,6 +84,12 @@ dependencies (only the system C/C++ runtime), and prints the revision and
 SHA-256. There is no `.info` file in this repository (libretro-core-info holds
 it), so the core-info check is skipped.
 
+GitHub Actions (`.github/workflows/libretro-ci.yml`) runs the data-package
+checks, the build, `check_core.sh` and `make test` on every push and pull
+request, for Linux x86_64 and arm64, macOS arm64 and x86_64 and Windows x86_64
+(MSYS2), and keeps each core as an artifact. The libretro buildbot's
+`.gitlab-ci.yml` is unchanged.
+
 ## Controls
 
 | RetroPad | Action |

@@ -56,6 +56,9 @@ libretro/xrick-libretro at fcfde36.
 - `tools/check_core.sh`: artifact checks for a built core (format,
   architecture, exports, dependencies, revision and SHA-256; the core-info
   check runs only if a `.info` file is in the tree, and there is none).
+- GitHub Actions CI (`.github/workflows/libretro-ci.yml`): build, artifact
+  checks and save-state test on Linux x86_64/arm64, macOS arm64/x86_64 and
+  Windows x86_64, on every push and pull request.
 - Header dependency tracking in `Makefile.libretro` (`-MMD -MP`, not with
   MSVC).
 
