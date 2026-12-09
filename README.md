@@ -58,7 +58,10 @@ Other targets include `windows_msvc2010_x64`, `vita`, `switch`, `libnx`,
 `wiiu`, `wii`, `ngc`, `ctr`, `psl1ght`, `emscripten`, `gcw0`, `miyoo` and
 `tvos-arm64`. See `Makefile.libretro` for the full list.
 
-The default build is warning free.
+The default build gives two known warnings: `deps/libz/inflate.c` (a shift of
+a negative value in the vendored zlib, already in the reference at fcfde36)
+and, on macOS, the linker reducing the alignment of `__DATA,__common` (since
+the Amiga sound driver's 68000 host was added).
 
 The core reports its version as `021212-Dev` (the reference's) followed by the
 git revision it was built from, as RetroArch shows it; `make` rebuilds

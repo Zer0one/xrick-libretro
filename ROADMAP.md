@@ -44,4 +44,5 @@
       string.
 - [x] GitHub Actions on five platforms (Linux x86_64/arm64, macOS
       arm64/x86_64, Windows x86_64).
-- [ ] First CI run on GitHub: Linux and Windows were not built locally.
+- [x] First CI runs on GitHub, all five platforms green: run 48232798899
+      (b9a5d7a) and 48233208991 (26968f6, with the Amiga palette check).
