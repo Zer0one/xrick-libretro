@@ -45,6 +45,10 @@ extern uint32_t Retro_Screen[WINDOW_WIDTH*WINDOW_HEIGHT];
 extern char Key_Sate[512];
 extern char Key_Sate2[512];
 
+/* xrick-libretro: control options (core-mapper.c; reference fcfde36) */
+#include <stdbool.h>
+void input_set_modern_controls(bool on);
+
 
 
 #define LOGI printf

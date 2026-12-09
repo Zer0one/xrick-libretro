@@ -50,3 +50,5 @@
 ## Controls
 
 - [x] Start as Fire on the menu screens, ported from xrick2-libretro.
+- [x] Modern Controls (ST-style controls when disabled), ported from
+      xrick2-libretro; enabled by default, the reference mapping.

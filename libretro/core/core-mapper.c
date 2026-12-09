@@ -46,13 +46,21 @@ char Key_Sate2[512];
 static bool fire_gun_pressed_prev     = false;
 static bool set_dynamite_pressed_prev = false;
 
-/* xrick-libretro addition, ported from xrick2-libretro (approved by Andrea
- * on 2026-12-09; reference fcfde36 has none of it):
+/* xrick-libretro additions, ported from xrick2-libretro (approved by Andrea
+ * on 2026-12-09; reference fcfde36 has none of them):
  * - Start as Fire on the title, the map, game over and name entry, so it
  *   starts the game; in a level it still pauses, but not while the press
- *   that started the level is held (start_held_from_menu, saved in states).
- */
+ *   that started the level is held (start_held_from_menu, saved in states);
+ * - "Modern Controls" (xrick_modern_controls, enabled by default: the
+ *   reference mapping below); disabled, ST-style controls in a level: one
+ *   Fire button (B, or A) and a free D-Pad, as the Atari ST joystick. */
+static bool modern_controls = true;
 static bool start_held_from_menu = false;
+
+void input_set_modern_controls(bool on)
+{
+   modern_controls = on;
+}
 
 static retro_input_state_t input_state_cb;
 static retro_input_poll_t input_poll_cb;
@@ -332,6 +340,36 @@ int Retro_PollEvent(void)
       return 1;
    }
 
+   /* xrick-libretro: Modern Controls disabled, ST-style controls: the ST
+    * joystick, one Fire button (B, or A) and the D-Pad as it is */
+   if (!modern_controls)
+   {
+      key           = XRICK_KEY_UP;
+      Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_UP) ? 0x80: 0;
+      key_latch(key);
+
+      key           = XRICK_KEY_DOWN;
+      Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_DOWN) ? 0x80: 0;
+      key_latch(key);
+
+      key           = XRICK_KEY_LEFT;
+      Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_LEFT) ? 0x80: 0;
+      key_latch(key);
+
+      key           = XRICK_KEY_RIGHT;
+      Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_RIGHT) ? 0x80: 0;
+      key_latch(key);
+
+      key           = XRICK_KEY_SPACE;
+      Key_Sate[key] = (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_B)) ||
+                      (joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_A)) ? 0x80: 0;
+      key_latch(key);
+
+      fire_gun_pressed_prev     = false;
+      set_dynamite_pressed_prev = false;
+      goto pause;
+   }
+
    jump_pressed         = (bool)(joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_A));
    fire_gun_pressed     = (bool)(joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_B));
    set_dynamite_pressed = (bool)(joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_Y));
@@ -400,8 +438,9 @@ int Retro_PollEvent(void)
    fire_gun_pressed_prev     = fire_gun_pressed;
    set_dynamite_pressed_prev = set_dynamite_pressed;
 
-   /* Pause (xrick-libretro: not while the Start press that started the
-    * level is held) */
+pause:
+   /* Pause, in both mappings (xrick-libretro: not while the Start press
+    * that started the level is held) */
    if (!(joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_START)))
       start_held_from_menu = false;
    key           = XRICK_KEY_PAUSE;

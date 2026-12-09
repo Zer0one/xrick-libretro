@@ -59,6 +59,25 @@ static struct retro_input_descriptor input_descriptors[] = {
    { 0 },
 };
 
+/* xrick-libretro: Modern Controls disabled (ST-style): one Fire button and a
+ * free D-Pad, as xrick2-libretro */
+static struct retro_input_descriptor input_descriptors_st[] = {
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,  "Left" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,    "Up" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,  "Down" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,     "Fire" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,     "Fire" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Pause / Start Game" },
+   { 0 },
+};
+
+/* xrick-libretro: Modern Controls (core-mapper.c), and whether the
+ * descriptors sent match it */
+static bool modern_controls = true;
+static int  descriptors_modern = -1;
+static bool update_option_display(void);
+
 static bool retro_cheat1 = false;
 static bool retro_cheat2 = false;
 static bool retro_cheat3 = false;
@@ -130,6 +149,23 @@ void retro_set_environment(retro_environment_t cb)
 
    setup_version_option();
    libretro_set_core_options(environ_cb, &option_cats_supported);
+   {
+      struct retro_core_options_update_display_callback display_cb = { update_option_display };
+      environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK, &display_cb);
+   }
+}
+
+/* xrick-libretro: options shown only where they act; also the frontend's
+ * display callback, so they show or hide as soon as an option changes */
+static bool update_option_display(void)
+{
+   struct retro_core_option_display d;
+
+   /* Amiga Stereo Separation: shown only when Game Version lists Amiga */
+   d.key     = "xrick_amiga_stereo_separation";
+   d.visible = amiga_listed;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   return true;
 }
 
 static void update_variables(bool startup)
@@ -187,12 +223,24 @@ static void update_variables(bool startup)
        string_is_equal(var.value, "enabled"))
       retro_cheat3 = true;
 
-   /* Amiga Stereo Separation: shown only when Game Version lists Amiga;
-    * read in either version, used by the Amiga one, applied at once */
+   /* xrick-libretro: Modern Controls, applied at once;
+    * the input descriptors follow Modern Controls */
+   var.key   = "xrick_modern_controls";
+   var.value = NULL;
+   modern_controls = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+         !string_is_empty(var.value) && string_is_equal(var.value, "disabled"));
+   input_set_modern_controls(modern_controls);
+   if (descriptors_modern != (int)modern_controls)
    {
-      struct retro_core_option_display d = { "xrick_amiga_stereo_separation", amiga_listed };
-      environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+      environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
+            modern_controls ? input_descriptors : input_descriptors_st);
+      descriptors_modern = (int)modern_controls;
    }
+   update_option_display();
+
+   /* Amiga Stereo Separation: shown only when Game Version lists Amiga
+    * (update_option_display()); read in either version, used by the Amiga
+    * one, applied at once */
    var.key   = "xrick_amiga_stereo_separation";
    var.value = NULL;
    amiga_snd_set_separation(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
@@ -447,8 +495,9 @@ bool retro_load_game(const struct retro_game_info *info)
    if (!pixel_format_ok)
       return false;
 
-   environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
-         input_descriptors);
+   /* the input descriptors are sent by update_variables(), with Modern
+    * Controls */
+   descriptors_modern = -1;
 
    data_path[0] = '\0';
    if (info && !string_is_empty(info->path))

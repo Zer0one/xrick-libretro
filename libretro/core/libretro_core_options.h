@@ -50,6 +50,12 @@ extern "C" {
  *   frontend language definition */
 
 struct retro_core_option_v2_category option_cats_us[] = {
+   /* xrick-libretro addition, as xrick2-libretro */
+   {
+      "input",
+      "Input",
+      "Configure the controls."
+   },
    {
       "cheats",
       "Cheats",
@@ -101,6 +107,22 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "Remove the 32 pixels of empty padding either side of the game screen. Note: Cheat mode indicators will only be shown if cropping is disabled.",
       NULL,
       NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   /* xrick-libretro addition, ported from xrick2-libretro; the default is
+      the reference's mapping. */
+   {
+      "xrick_modern_controls",
+      "Modern Controls",
+      "Modern Controls",
+      "Enabled: dedicated buttons as in the reference core (by default A Jump, B Fire Gun, Y Set Dynamite, X Jab Stick). Disabled: ST-style controls, one fire button (by default B, or A) and a free D-Pad, as the Atari ST joystick: hold fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick. Applies on return to the game, without a reset.",
+      NULL,
+      "input",
       {
          { "enabled",  NULL },
          { "disabled", NULL },

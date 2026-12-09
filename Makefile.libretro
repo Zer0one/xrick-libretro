@@ -558,6 +558,7 @@ endif
 # tools/make_data_zip.py; video only, see the test). Each run also checks that
 # the states of the modes run before it are refused, and that the game
 # palette is the version's (Atari ST, or Amiga in the Amiga version).
+# One more run sets Modern Controls away from its default.
 TEST_BIN := build/savestate_test
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
@@ -579,6 +580,8 @@ test: $(TARGET) $(TEST_BIN)
 	XRICK_TEST_VIDEO_ONLY=1 XRICK_TEST_PALETTE=st XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_amiga.bin XRICK_TEST_EXPORT=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_WAV)
 	@echo "== Atari ST driver, refusing the WAV mode's state"
 	XRICK_TEST_FOREIGN=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+	@echo "== Atari ST driver, ST-style controls (Modern Controls disabled)"
+	XRICK_TEST_OPTIONS=xrick_modern_controls=disabled $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 
 clean:
 	rm -f $(OBJECTS) $(OBJECTS:.o=.d) $(TARGET)

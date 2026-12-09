@@ -21,6 +21,9 @@
  *   5. states of the other sound modes are refused the same way: the files
  *      named in XRICK_TEST_FOREIGN (comma-separated), which other runs wrote
  *      through XRICK_TEST_EXPORT (the state of frame 400);
+ * Core options other than Game Version come from XRICK_TEST_OPTIONS
+ * ("key=value,..."), for the control options.
+ *
  *   6. with XRICK_TEST_PALETTE=st or amiga, the game palette is that
  *      version's: in the reference run, frames drawn only with the game
  *      colours of either version use none of the other version's own.
@@ -162,10 +165,23 @@ environment(unsigned cmd, void *data)
     /* Game Version from XRICK_VERSION (st or amiga), for the Amiga run */
     struct retro_variable *v = (struct retro_variable *)data;
     const char *version = getenv("XRICK_VERSION");
+    static char opts[512];
+    char *p;
+    size_t n;
     if (version && strcmp(v->key, "xrick_game_version") == 0) {
       v->value = version;
       return true;
     }
+    /* other options from XRICK_TEST_OPTIONS, "key=value,key=value" */
+    if (!getenv("XRICK_TEST_OPTIONS"))
+      return false;
+    snprintf(opts, sizeof opts, "%s", getenv("XRICK_TEST_OPTIONS"));
+    n = strlen(v->key);
+    for (p = strtok(opts, ","); p; p = strtok(NULL, ","))
+      if (strncmp(p, v->key, n) == 0 && p[n] == '=') {
+        v->value = p + n + 1;     /* opts outlives the call, as the API wants */
+        return true;
+      }
     return false;
   }
   default:
@@ -286,7 +302,7 @@ script(unsigned f)
   case 3: m |= 1u << RETRO_DEVICE_ID_JOYPAD_A; break;
   case 4: m |= 1u << RETRO_DEVICE_ID_JOYPAD_DOWN; break;
   case 5: if ((f / 37) % 5 == 0) m |= 1u << RETRO_DEVICE_ID_JOYPAD_Y; break;
-  default: break;
+  default: if ((f / 37) % 3 == 1) m |= 1u << RETRO_DEVICE_ID_JOYPAD_UP; break;  /* D-Pad Up */
   }
   return m;
 }
@@ -443,8 +459,8 @@ main(int argc, char **argv)
   }
   palette_record = false;
   size = core.serialize_size();
-  printf("ok:   reference run of %u frames, saving at %u points; state size %zu bytes\n",
-         f, (unsigned)NSAVES, size);
+  printf("ok:   reference run of %u frames, saving at %u points; state size %zu bytes; run digest %016llx\n",
+         f, (unsigned)NSAVES, size, (unsigned long long)fnv(0xcbf29ce484222325ull, hashes, sizeof hashes));
   if (palette_check) {
     if (bytes_per_pixel != 2)
       die("the palette check needs RGB565");

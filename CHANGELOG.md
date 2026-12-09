@@ -27,6 +27,9 @@ libretro/xrick-libretro at fcfde36.
   screens, so it starts the game; in a level it still pauses, but not while
   the press that started the level is held (ported from xrick2-libretro).
   The state version is now 4: older states do not load.
+- Modern Controls option (Input, enabled by default: the reference mapping).
+  Disabled, a level is played with ST-style controls: one Fire button (B, or
+  A) and a free D-Pad, as the Atari ST joystick (ported from xrick2-libretro).
 - Amiga Stereo Separation option (100% default, 75, 50, 25, 0%), shown only
   when Amiga is listed.
 - In the Amiga version save states include the sound driver and Paula, so the
