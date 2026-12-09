@@ -2,7 +2,7 @@
  * xrick-libretro: test of the Amiga disk reader (libretro/core/amiga_disk.c),
  * on a synthetic ADF only: no part of the original disk is needed.
  *
- *   amiga_disk_test [ADF]
+ *   amiga_disk_test [ADF...]
  *
  * A synthetic ADF is made the way the original is: a made-up program,
  * encrypted with the inverse of its stream, zeros after the stream's end.
@@ -13,9 +13,13 @@
  *   2. the CRC check refuses the synthetic result, so only the original
  *      disk's driver is accepted;
  *   3. an image of another size is refused (an IPF too: amiga_disk.c reads
- *      only ADFs; ipf.c turns an IPF into one first).
+ *      only ADFs; ipf.c turns an IPF into one first);
+ *   4. for each MicroStyle re-release (amiga_variants.h), a synthetic sound
+ *      placed at its runs comes back with its changed bytes restored and
+ *      zeros beyond the samples' data; with the CRC check it is refused.
  *
- * With ADF (an image of the original disk; not in CI) it must be accepted.
+ * With ADF... (images of the original disk or of the MicroStyle re-releases; not in CI)
+ * each must be accepted.
  */
 
 #include <stdio.h>
@@ -75,12 +79,43 @@ main(int argc, char **argv)
         !amiga_disk_extract(NULL, AMIGA_DISK_ADF_SIZE, out),
         "images of another size are refused");
 
-  if (argc > 1) {
-    FILE *f = fopen(argv[1], "rb");
+  {
+    unsigned c;
+    int ok = 1, refused = 1;
+    for (c = 0; c < AMIGA_VARIANTS; c++) {
+      size_t g;
+      for (k = 0; k < AMIGA_DISK_ADF_SIZE; k++)
+        adf[k] = rnd();
+      for (k = 0; k < sizeof expected; k++)
+        expected[k] = k < NONZERO ? rnd() : 0;
+      for (g = 0; g < variants[c].nsegs; g++)
+        memcpy(adf + variants[c].segs[g].adf, expected + variants[c].segs[g].sound, variants[c].segs[g].len);
+      for (g = 0; g < variants[c].nfixes; g++) {
+        /* the ADF keeps the synthetic byte there, as a variant keeps its own */
+        const fix_t *f = &variants[c].fixes[g];
+        memcpy(expected + f->sound, f->bytes, f->len);
+      }
+      amiga_disk_from_variant(adf, c, out);
+      if (memcmp(out, expected, sizeof out))
+        ok = 0;
+      if (amiga_disk_extract(adf, AMIGA_DISK_ADF_SIZE, out) != AMIGA_DISK_NONE)
+        refused = 0;
+    }
+    CHECK(ok, "each variant's runs are gathered and its changed bytes restored");
+    CHECK(refused, "the CRC check refuses those synthetic variants");
+  }
+
+  for (k = 1; k < (size_t)argc; k++) {
+    FILE *f = fopen(argv[k], "rb");
     size_t n = f ? fread(adf, 1, AMIGA_DISK_ADF_SIZE, f) : 0;
+    char what[600];
+    int kind;
     if (f)
       fclose(f);
-    CHECK(amiga_disk_extract(adf, n, out), "the original disk is accepted");
+    kind = amiga_disk_extract(adf, n, out);
+    snprintf(what, sizeof what, "%s is accepted (%s)", argv[k],
+             kind == AMIGA_DISK_ORIGINAL ? "original" : kind == AMIGA_DISK_VARIANT ? "MicroStyle re-release" : "refused");
+    CHECK(kind != AMIGA_DISK_NONE, what);
   }
 
   free(plain);

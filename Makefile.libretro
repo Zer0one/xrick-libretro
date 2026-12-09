@@ -585,7 +585,7 @@ $(DISK_TEST_BIN): tests/st_disk_test.c libretro/core/st_disk.c libretro/core/st_
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
 
-$(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libretro/core/amiga_disk.h
+$(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libretro/core/amiga_disk.h libretro/core/amiga_variants.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
 

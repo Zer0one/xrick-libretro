@@ -51,9 +51,11 @@
       package needed; test on a synthetic ADF. Checked with the No-Intro IPF
       and its ADF.
 - [ ] Check in RetroArch with the original disk images.
-- [ ] Optional: the other Amiga dumps (Kixx re-release; the "Level Select"
-      and "Unlimited Lives" cracks hold the driver in clear, a few bytes
-      changed), as xrick2-libretro restores its cracks.
+- [x] Amiga: the MicroStyle re-releases (No-Intro "Level Select" and
+      "Unlimited Lives"), their changed bytes restored (`amiga_variants.h`),
+      as xrick2-libretro.
+- [ ] Optional: the Amiga Kixx re-release (its program is stored
+      differently; analysis first).
 - [ ] Optional: tools/extract_amiga_sound.py could read the ADF instead of a
       PUAE capture, with the same decoding.
 

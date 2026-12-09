@@ -176,10 +176,14 @@ static int disk_from_image(const unsigned char *buf, size_t len)
 {
    if (ipf_is_ipf(buf, len))
       return disk_from_ipf(buf, len);
-   if (amiga_disk_extract(buf, len, disk_sound))
+   switch (amiga_disk_extract(buf, len, disk_sound))
    {
-      disk_format = "ADF";
-      return DISK_AMIGA;
+      case AMIGA_DISK_ORIGINAL:
+         disk_format = "ADF";
+         return DISK_AMIGA;
+      case AMIGA_DISK_VARIANT:
+         disk_format = "ADF (MicroStyle re-release)";
+         return DISK_AMIGA;
    }
    if (st_disk_extract(buf, len, disk_sound, &disk_format))
       return DISK_ST;

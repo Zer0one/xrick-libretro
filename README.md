@@ -33,9 +33,12 @@ it is or in a zip, instead of the packages:
 
 - the Atari ST disk (Firebird): a raw `.st`, an MSA or a Pasti `.stx`. The
   core plays the Atari ST version with that disk's own sound driver;
-- the Amiga disk (the original release, No-Intro "Rick Dangerous (Europe)"):
-  an ADF, or the IPF itself. The core plays the Amiga version with that
-  disk's own driver. An IPF is read through capsimg, the SPS library PUAE
+- the Amiga disk (the original release, No-Intro "Rick Dangerous (Europe)",
+  or the MicroStyle re-releases, No-Intro "(Level Select) (Alt)" and
+  "(Unlimited Lives) (Alt 2)"): an ADF, or the IPF itself. The core plays the
+  Amiga version with that disk's own driver, after restoring the few bytes
+  one re-release changes in it (the game itself stays the original: the
+  level select and unlimited lives have no effect). An IPF is read through capsimg, the SPS library PUAE
   uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
   Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE.
 
@@ -44,9 +47,8 @@ system directory: the graphics and levels are compiled in, and the WAV sounds
 of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
 accepted only when the driver it gives matches the package's exactly. Other
-releases and cracks (the Amiga Kixx re-release, the "Level Select" and
-"Unlimited Lives" versions) are not read; an image that is refused, or a zip
-holding one, gets a message and does not load. See `docs/DATA_PACKAGE.md`,
+releases (the Amiga Kixx re-release) are not read; an image that is refused,
+or a zip holding one, gets a message and does not load. See `docs/DATA_PACKAGE.md`,
 "Disk images".
 
 ### Amiga sounds (optional)

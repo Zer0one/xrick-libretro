@@ -5,7 +5,8 @@
  * The Amiga version needs one thing from outside the core: amiga_sound.bin,
  * the Amiga release's sound driver with its samples (data_amiga_manifest.h).
  * This reader takes it from an ADF of the original disk instead of
- * data.amiga.zip, so that disk alone plays the Amiga version. The result is
+ * data.amiga.zip, so that disk alone plays the Amiga version; the MicroStyle
+ * re-releases too, once the bytes one of them changes are restored. The result is
  * checked against the manifest's size and CRC-32. No engine or libretro
  * dependency, so tests can use it.
  */
@@ -21,12 +22,20 @@
 /* bytes of an ADF: 80 cylinders, 2 heads, 11 sectors of 512 bytes */
 #define AMIGA_DISK_ADF_SIZE 901120u
 
+/* what amiga_disk_extract() found */
+#define AMIGA_DISK_NONE     0
+#define AMIGA_DISK_ORIGINAL 1   /* the original release */
+#define AMIGA_DISK_VARIANT  2   /* a MicroStyle re-release (amiga_variants.h) */
+
 /*
  * Rebuild amiga_sound.bin from the ADF in buf into out
- * (AMIGA_DISK_SOUND_SIZE bytes). Returns 1 on success, 0 if buf is no ADF of
- * the disk this reader knows.
+ * (AMIGA_DISK_SOUND_SIZE bytes). Returns AMIGA_DISK_NONE if buf is no ADF of
+ * a disk this reader knows.
  */
 int amiga_disk_extract(const void *buf, size_t len, unsigned char *out);
+
+/* For tests: variant k's layout alone (amiga_variants.h), with no CRC check. */
+void amiga_disk_from_variant(const unsigned char *adf, unsigned k, unsigned char *out);
 
 /* For tests: the decoding alone, with no CRC check (len: AMIGA_DISK_ADF_SIZE). */
 void amiga_disk_decode(const unsigned char *adf, unsigned char *out);
