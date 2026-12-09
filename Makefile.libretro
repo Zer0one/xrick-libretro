@@ -500,6 +500,10 @@ ifeq (,$(findstring msvc,$(platform)))
 CFLAGS += -DINLINE="inline"
 CXXFLAGS += -DINLINE="inline"
 LIBS := -lm
+# xrick-libretro: dlopen for capsimg (libretro/core/ipf.c)
+ifeq ($(platform), unix)
+LIBS += -ldl
+endif
 else
 CFLAGS += -DINLINE="_inline"
 CXXFLAGS += -DINLINE="_inline"

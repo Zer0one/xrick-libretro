@@ -9,7 +9,8 @@
 #   - binary format and architecture;
 #   - ABI exports: every libretro API entry point is exported, and nothing outside
 #     retro_* is (link.T, -exported_symbol on macOS);
-#   - dependencies: only the system C/C++ runtime;
+#   - dependencies: only the system C/C++ runtime (and libdl on Linux, for
+#     capsimg, which the core loads at run time to read IPF images);
 #   - core-info pairing, only if <core basename>.info is in the source tree: it
 #     names a contentless core whose firmware is xrick/data.zip. As in the
 #     reference there is none in this repository (libretro-core-info holds
@@ -72,7 +73,7 @@ case "$ext" in
 		bad=$(echo "$deps" | grep -v -e '^/usr/lib/libSystem\.B\.dylib$' -e '^/usr/lib/libc++\.1\.dylib$' || true) ;;
 	so)
 		deps=$(objdump -p "$core" | awk '$1 == "NEEDED" {print $2}')
-		bad=$(echo "$deps" | grep -v -E '^(libc|libm|libstdc\+\+|libgcc_s|ld-linux[-a-z0-9_]*)\.so(\.[0-9]+)*$' || true) ;;
+		bad=$(echo "$deps" | grep -v -E '^(libc|libm|libdl|libstdc\+\+|libgcc_s|ld-linux[-a-z0-9_]*)\.so(\.[0-9]+)*$' || true) ;;
 	dll)
 		deps=$(objdump -p "$core" | awk '/DLL Name:/ {print $3}')
 		bad=$(echo "$deps" | grep -v -i -E '^(kernel32|msvcrt|user32|advapi32|ucrtbase|api-ms-win-.*)\.dll$' || true) ;;

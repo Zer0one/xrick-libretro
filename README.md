@@ -34,7 +34,10 @@ it is or in a zip, instead of the packages:
 - the Atari ST disk (Firebird): a raw `.st`, an MSA or a Pasti `.stx`. The
   core plays the Atari ST version with that disk's own sound driver;
 - the Amiga disk (the original release, No-Intro "Rick Dangerous (Europe)"):
-  an ADF. The core plays the Amiga version with that disk's own driver.
+  an ADF, or the IPF itself. The core plays the Amiga version with that
+  disk's own driver. An IPF is read through capsimg, the SPS library PUAE
+  uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
+  Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE.
 
 The core decrypts the driver from the disk's sectors and needs nothing in the
 system directory: the graphics and levels are compiled in, and the WAV sounds

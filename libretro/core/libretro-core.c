@@ -20,6 +20,7 @@
 #include "st_snd.h"
 #include "st_disk.h"
 #include "amiga_disk.h"
+#include "ipf.h"
 #include "unzip.h"
 #include "data_st_manifest.h"
 
@@ -125,6 +126,8 @@ static unsigned char disk_sound[AMIGA_DISK_SOUND_SIZE > ST_DISK_SOUND_SIZE ?
 static const char *disk_format = NULL;
 /* a zip of content holds a member named as a disk image */
 static bool disk_image_named = false;
+/* a message already says why the content is refused */
+static bool disk_message_shown = false;
 
 static void show_message(const char *text)
 {
@@ -136,12 +139,43 @@ static bool image_extension(const char *path)
 {
    const char *ext = path_get_extension(path);
    return string_is_equal_noncase(ext, "st") || string_is_equal_noncase(ext, "msa") ||
-      string_is_equal_noncase(ext, "stx") || string_is_equal_noncase(ext, "adf");
+      string_is_equal_noncase(ext, "stx") || string_is_equal_noncase(ext, "adf") ||
+      string_is_equal_noncase(ext, "ipf");
+}
+
+static int disk_from_image(const unsigned char *buf, size_t len);
+
+/* an IPF image, through the user's capsimg in the system directory (ipf.h,
+ * as PUAE does; the library cannot be shipped with the core) */
+static int disk_from_ipf(const unsigned char *buf, size_t len)
+{
+   const char *system_dir = NULL;
+   char lib[1024], why[160];
+   unsigned char *img;
+   size_t img_len = 0;
+   int kind;
+
+   if (!environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) || !system_dir)
+      return DISK_NONE;
+   fill_pathname_join_special(lib, system_dir, IPF_CAPSIMG, sizeof(lib));
+   if (!(img = ipf_to_image(lib, buf, len, &img_len, why, sizeof(why))))
+   {
+      show_message(why);
+      disk_message_shown = true;
+      return DISK_NONE;
+   }
+   kind = ipf_is_ipf(img, img_len) ? DISK_NONE : disk_from_image(img, img_len);
+   free(img);
+   if (kind != DISK_NONE)
+      disk_format = kind == DISK_AMIGA ? "IPF (Amiga)" : "IPF (Atari ST)";
+   return kind;
 }
 
 /* the image in buf: which disk, its driver in disk_sound */
 static int disk_from_image(const unsigned char *buf, size_t len)
 {
+   if (ipf_is_ipf(buf, len))
+      return disk_from_ipf(buf, len);
    if (amiga_disk_extract(buf, len, disk_sound))
    {
       disk_format = "ADF";
@@ -510,7 +544,7 @@ void retro_get_system_info(struct retro_system_info *info)
    info->library_name     = "xrick";
    /* xrick-libretro: with the source revision (see XRICK_LIBRARY_VERSION) */
    info->library_version  = XRICK_LIBRARY_VERSION;
-   info->valid_extensions = "*|zip|st|msa|stx|adf";
+   info->valid_extensions = "*|zip|st|msa|stx|adf|ipf";
    info->need_fullpath    = true;
    info->block_extract    = true;
 }
@@ -622,6 +656,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
    data_path[0] = '\0';
    disk_image_named   = false;
+   disk_message_shown = false;
    disk_kind   = info ? disk_from_content(info->path) : DISK_NONE;
    disk_loaded = disk_kind != DISK_NONE;
    if (!disk_loaded && info && !string_is_empty(info->path))
@@ -630,7 +665,8 @@ bool retro_load_game(const struct retro_game_info *info)
        * game: refused, rather than taken for a data.zip */
       if (image_extension(info->path) || disk_image_named)
       {
-         show_message("Not an image of a Rick Dangerous disk this core can read");
+         if (!disk_message_shown)
+            show_message("Not an image of a Rick Dangerous disk this core can read");
          goto error;
       }
    }

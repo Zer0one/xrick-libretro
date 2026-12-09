@@ -46,10 +46,10 @@
       test on synthetic images.
 - [x] Amiga: the original release's encryption (one stream, constant key)
       reproduced from the ADF; `amiga_sound.bin` rebuilt byte for byte.
-- [x] Amiga: ADF (zipped too) as content, the driver taken from the disk,
-      no package needed; test on a synthetic ADF. Checked with the ADF of
-      the No-Intro IPF.
-- [ ] Amiga: the IPF itself, through the user's capsimg, as xrick2-libretro.
+- [x] Amiga: ADF and IPF (through the user's capsimg, ported from
+      xrick2-libretro) as content, the driver taken from the disk, no
+      package needed; test on a synthetic ADF. Checked with the No-Intro IPF
+      and its ADF.
 - [ ] Check in RetroArch with the original disk images.
 - [ ] Optional: the other Amiga dumps (Kixx re-release; the "Level Select"
       and "Unlimited Lives" cracks hold the driver in clear, a few bytes

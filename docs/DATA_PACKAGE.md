@@ -238,9 +238,11 @@ its key track (cylinder 0, head 1) is not read.
 
 `amiga_sound.bin` is then the driver ($3ef32-$40166) and the samples
 ($4761c-$62338) at their final addresses, byte for byte; the core accepts it
-only with the manifest's size and CRC-32. The ADF made from the No-Intro IPF
-"Rick Dangerous (Europe)" is this disk. The Kixx re-release and the cracked
-dumps are not read.
+only with the manifest's size and CRC-32. The No-Intro IPF "Rick Dangerous
+(Europe)" is read through capsimg (`libretro/core/ipf.c`, ported from
+xrick2-libretro): the user's `capsimg.so` or `capsimg.dll` in the system
+directory, loaded at run time as PUAE does, gives the tracks, whose standard
+sectors make the ADF. The Kixx re-release and the cracked dumps are not read.
 `tests/amiga_disk_test.c` checks the decoding on a synthetic ADF.
 
 ## Regenerating data.amiga.zip
