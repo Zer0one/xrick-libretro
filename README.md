@@ -38,8 +38,12 @@ same game with the Amiga release's sound: the core runs that release's own
 driver, unmodified, on an emulated 68000 and Paula, and calls it as the Amiga
 game does. Rick's sounds take the left channel 3, the other effects go round
 robin over channels 0-2, no effect starts while a tune plays, and the Amiga's
-entity sound table and empty-gun click are used. See `docs/DATA_PACKAGE.md`
-for the package and how it is regenerated.
+entity sound table and empty-gun click are used. It also shows the Amiga
+release's colours: that release keeps the Atari ST palette but writes each
+value shifted left by one into the Amiga's 12-bit colour registers, so every
+level is a little darker (white is 238 instead of 255); the cheat colours
+follow, the title pictures keep theirs. See `docs/DATA_PACKAGE.md` for the
+package and how it is regenerated.
 
 ## Building
 
@@ -74,7 +78,8 @@ Amiga driver and the WAVs (a copy of `data.zip` without `st_sound.bin`, made
 by `tools/make_data_zip.py --without-sound`). Each run saves states at ten
 points, loads them back over the running game, in the same process and in a
 second one, and checks that every following frame matches; that invalid
-states and the states of the other modes are refused. In the WAV mode only
+states and the states of the other modes are refused, and that the game
+frames use the version's palette (Atari ST, or Amiga). In the WAV mode only
 the video is compared: as in the reference, the WAV mixer is not part of a
 state, so a sound playing when a state is loaded goes on from where it was.
 
@@ -107,7 +112,7 @@ request, for Linux x86_64 and arm64, macOS arm64 and x86_64 and Windows x86_64
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
+| Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds and colours; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
 | Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |

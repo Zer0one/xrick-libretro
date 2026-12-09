@@ -22,6 +22,9 @@
 #include "game.h"
 #include "img.h"
 #include "debug.h"
+/* xrick-libretro: the Amiga version's colours (reference fcfde36; remove
+ * with the Amiga version) */
+#include "amiga_snd.h"
 
 #ifdef __MSVC__
 #include <memory.h> /* memset */
@@ -133,16 +136,48 @@ void sysvid_setPalette(img_color_t *pal, U16 n)
    }
 }
 
+#ifdef GFXST
+/*
+ * xrick-libretro: the Amiga version's colours (reference fcfde36: the Atari
+ * ST colours only; remove with the Amiga version). The Amiga release keeps
+ * the Atari ST palette ($4751c) and writes each word shifted left by one into
+ * its 12-bit colour registers ($42a70), so a 3-bit ST level v becomes the
+ * 4-bit Amiga level 2v, shown as 2v * 17 (white is 238, not 255). The tables
+ * above hold v * 36 rounded to the frontend's steps, from which v is
+ * recovered exactly; entries 16-31, the cheat colours, are the game colours
+ * blended a 5/16 of the way to white, and get the same blend over the Amiga
+ * level.
+ */
+static U8 amiga_level(const U8 *tab, U8 i)
+{
+   U16 a = (U16)((tab[i & 15] + 18) / 36 * 2 * 17);
+   if (i >= 16)
+      a = (U16)(a + (255 - a) * 5 / 16);
+   return (U8)a;
+}
+#endif
+
 void sysvid_setGamePalette(void)
 {
    U8 i;
    img_color_t pal[256];
+#ifdef GFXST
+   bool amiga = amiga_snd_active();
+#endif
 
    for (i = 0; i < 32; ++i)
    {
       pal[i].r = RED[i];
       pal[i].g = GREEN[i];
       pal[i].b = BLUE[i];
+#ifdef GFXST
+      if (amiga)
+      {
+         pal[i].r = amiga_level(RED, i);
+         pal[i].g = amiga_level(GREEN, i);
+         pal[i].b = amiga_level(BLUE, i);
+      }
+#endif
    }
    sysvid_setPalette(pal, 32);
 }

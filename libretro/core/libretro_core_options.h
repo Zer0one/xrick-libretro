@@ -66,7 +66,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "xrick_game_version",
       "Game Version",
       NULL,
-      "Atari ST: the reference game (system/xrick/data.zip), with the Atari ST release's sound from its own sound driver when data.zip holds it, else the reference WAV sounds. Amiga: the Amiga release's sound, from its own sound driver; it also needs system/xrick/data.amiga.zip and is listed only when that file is there. Applies when the core is restarted.",
+      "Atari ST: the reference game (system/xrick/data.zip), with the Atari ST release's sound from its own sound driver when data.zip holds it, else the reference WAV sounds. Amiga: the Amiga release's sound, from its own sound driver, and its colours; it also needs system/xrick/data.amiga.zip and is listed only when that file is there. Applies when the core is restarted.",
       NULL,
       NULL,
       {

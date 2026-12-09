@@ -8,6 +8,8 @@
       table, empty-gun click.
 - [x] The original driver in the core (Musashi 68000 + Paula), sound in save
       states; `data.amiga.zip` holds only the driver and samples.
+- [x] The Amiga release's colours in the Amiga version (the Atari ST
+      palette at the Amiga's 12-bit precision).
 - [ ] Check in RetroArch and in game, by ear, against the Amiga release in
       PUAE.
       Method to reuse from xrick2-libretro: play each effect from the same

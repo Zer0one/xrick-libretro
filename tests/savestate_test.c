@@ -20,7 +20,10 @@
  *      without changing the running game;
  *   5. states of the other sound modes are refused the same way: the files
  *      named in XRICK_TEST_FOREIGN (comma-separated), which other runs wrote
- *      through XRICK_TEST_EXPORT (the state of frame 400).
+ *      through XRICK_TEST_EXPORT (the state of frame 400);
+ *   6. with XRICK_TEST_PALETTE=st or amiga, the game palette is that
+ *      version's: in the reference run, frames drawn only with the game
+ *      colours of either version use none of the other version's own.
  *
  * The sound modes: the Atari ST driver (data.zip with st_sound.bin), the WAVs
  * (data.zip without it) and the Amiga driver (XRICK_VERSION=amiga). In the WAV
@@ -170,12 +173,81 @@ environment(unsigned cmd, void *data)
   }
 }
 
+/* ---- 6: the game palette ----
+   The Atari ST palette, as the game holds it (Atari ST and Amiga releases,
+   $4751c on the Amiga): 3-bit levels. The Atari ST version shows the core's
+   tables (sysvid.c); the Amiga version 2v * 17, as the Amiga's 12-bit
+   registers get each word shifted left by one. Entries 16-31 (cheat colours)
+   are the game colours blended 5/16 of the way to white. */
+static const char *const st_words[16] = {
+  "000", "600", "533", "743", "111", "025", "036", "120",
+  "231", "210", "420", "630", "222", "333", "444", "555"
+};
+static const uint8_t st_tab[3][32] = {
+  { 0x00, 0xd8, 0xb0, 0xf8, 0x20, 0x00, 0x00, 0x20, 0x48, 0x48, 0x90, 0xd8, 0x48, 0x68, 0x90, 0xb0,
+    0x50, 0xe0, 0xc8, 0xf8, 0x68, 0x50, 0x50, 0x68, 0x80, 0x80, 0xb0, 0xe0, 0x80, 0x98, 0xb0, 0xc8 },
+  { 0x00, 0x00, 0x6c, 0x90, 0x24, 0x48, 0x6c, 0x48, 0x6c, 0x24, 0x48, 0x6c, 0x48, 0x6c, 0x90, 0xb4,
+    0x54, 0x54, 0x9c, 0xb4, 0x6c, 0x84, 0x9c, 0x84, 0x9c, 0x6c, 0x84, 0x9c, 0x84, 0x9c, 0xb4, 0xcc },
+  { 0x00, 0x00, 0x68, 0x68, 0x20, 0xb0, 0xd8, 0x00, 0x20, 0x00, 0x00, 0x00, 0x48, 0x68, 0x90, 0xb0,
+    0x50, 0x50, 0x98, 0x98, 0x68, 0xc8, 0xe0, 0x50, 0x68, 0x50, 0x50, 0x50, 0x80, 0x98, 0xb0, 0xc8 }
+};
+static uint8_t colour_class[65536];   /* bit 0: an ST game colour, bit 1: an Amiga one */
+static int palette_check;             /* 0 off, 1 st, 2 amiga */
+static bool palette_record;           /* during the reference run */
+static unsigned palette_frames, palette_own;
+
+static uint16_t
+rgb565(unsigned r, unsigned g, unsigned b)
+{
+  return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+static void
+palette_init(void)
+{
+  unsigned i, c;
+  for (i = 0; i < 32; i++) {
+    unsigned st[3], am[3];
+    for (c = 0; c < 3; c++) {
+      st[c] = st_tab[c][i];
+      am[c] = (unsigned)(st_words[i & 15][c] - '0') * 2 * 17;
+      if (i >= 16)
+        am[c] += (255 - am[c]) * 5 / 16;
+    }
+    colour_class[rgb565(st[0], st[1], st[2])] |= 1;
+    colour_class[rgb565(am[0], am[1], am[2])] |= 2;
+  }
+}
+
+static void
+palette_frame(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+  unsigned x, y, seen = 0;
+  const unsigned want = (unsigned)palette_check, other = 3u - want;
+  for (y = 0; y < h; y++) {
+    const uint16_t *row = (const uint16_t *)((const uint8_t *)data + y * pitch);
+    for (x = 0; x < w; x++) {
+      unsigned k = colour_class[row[x]];
+      if (!k)
+        return;                       /* another palette: a picture, not the game */
+      seen |= k == other ? other : k == want ? want : 0;
+    }
+  }
+  palette_frames++;
+  if (seen & other)
+    die("frame %u shows the other version's game colours", frame_no);
+  if (seen & want)
+    palette_own++;
+}
+
 static void
 video(const void *data, unsigned w, unsigned h, size_t pitch)
 {
   unsigned y;
   for (y = 0; y < h; y++)
     frame_hash = fnv(frame_hash, (const uint8_t *)data + y * pitch, w * bytes_per_pixel);
+  if (palette_record && palette_check && bytes_per_pixel == 2)
+    palette_frame(data, w, h, pitch);
 }
 
 static void audio_sample(int16_t l, int16_t r) { (void)l; (void)r; }
@@ -356,6 +428,12 @@ main(int argc, char **argv)
 
   /* the reference run, saving at each point (saving must not change the game:
      the hashes after a save are the reference) */
+  if (getenv("XRICK_TEST_PALETTE")) {
+    palette_check = strcmp(getenv("XRICK_TEST_PALETTE"), "amiga") == 0 ? 2 :
+                    strcmp(getenv("XRICK_TEST_PALETTE"), "st") == 0 ? 1 : 0;
+    palette_init();
+  }
+  palette_record = true;
   for (f = 0, i = 0; f < LAST_FRAME + RUN_AFTER; f++) {
     if (i < NSAVES && f == save_at[i]) {
       states[i] = save(&sizes[i]);
@@ -363,9 +441,18 @@ main(int argc, char **argv)
     }
     hashes[f] = run_frame();
   }
+  palette_record = false;
   size = core.serialize_size();
   printf("ok:   reference run of %u frames, saving at %u points; state size %zu bytes\n",
          f, (unsigned)NSAVES, size);
+  if (palette_check) {
+    if (bytes_per_pixel != 2)
+      die("the palette check needs RGB565");
+    if (palette_own < 100)
+      die("only %u frames show the %s game colours", palette_own, palette_check == 2 ? "Amiga" : "Atari ST");
+    printf("ok:   %s game colours: %u game frames, %u with the version's own colours, none with the other's\n",
+           palette_check == 2 ? "Amiga" : "Atari ST", palette_frames, palette_own);
+  }
 
 #ifdef _WIN32
   {

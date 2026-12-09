@@ -18,6 +18,11 @@ libretro/xrick-libretro at fcfde36.
   robin over channels 0-2, the gun shot and dynamite blast on both, no effect
   while a tune plays. It uses the Amiga's entity sound table and adds its
   empty-gun click.
+- The Amiga version shows the Amiga release's colours: it writes each Atari ST
+  palette value shifted left by one into its 12-bit colour registers, so a
+  3-bit level v is shown as 2v * 17 and every level is a little darker (white
+  is 238 instead of 255). The cheat colours follow; the title pictures keep
+  theirs. The save-state test checks each version's game palette.
 - Amiga Stereo Separation option (100% default, 75, 50, 25, 0%), shown only
   when Amiga is listed.
 - In the Amiga version save states include the sound driver and Paula, so the

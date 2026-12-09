@@ -556,7 +556,8 @@ endif
 # ST driver (data.zip as it is), the Amiga driver, and the WAVs (a copy of
 # data.zip without st_sound.bin, checked against upstream's members by
 # tools/make_data_zip.py; video only, see the test). Each run also checks that
-# the states of the modes run before it are refused.
+# the states of the modes run before it are refused, and that the game
+# palette is the version's (Atari ST, or Amiga in the Amiga version).
 TEST_BIN := build/savestate_test
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
@@ -571,11 +572,11 @@ test: $(TARGET) $(TEST_BIN)
 	cp data.zip data.amiga.zip $(TEST_SYSTEM)/xrick/
 	$(PYTHON) tools/make_data_zip.py --without-sound $(TEST_SYSTEM_WAV)/xrick/data.zip
 	@echo "== Atari ST driver"
-	XRICK_TEST_EXPORT=build/state_st_driver.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+	XRICK_TEST_PALETTE=st XRICK_TEST_EXPORT=build/state_st_driver.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Amiga driver"
-	XRICK_VERSION=amiga XRICK_TEST_FOREIGN=build/state_st_driver.bin XRICK_TEST_EXPORT=build/state_amiga.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+	XRICK_VERSION=amiga XRICK_TEST_PALETTE=amiga XRICK_TEST_FOREIGN=build/state_st_driver.bin XRICK_TEST_EXPORT=build/state_amiga.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Atari ST WAVs"
-	XRICK_TEST_VIDEO_ONLY=1 XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_amiga.bin XRICK_TEST_EXPORT=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_WAV)
+	XRICK_TEST_VIDEO_ONLY=1 XRICK_TEST_PALETTE=st XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_amiga.bin XRICK_TEST_EXPORT=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_WAV)
 	@echo "== Atari ST driver, refusing the WAV mode's state"
 	XRICK_TEST_FOREIGN=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 
