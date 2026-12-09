@@ -383,6 +383,8 @@ st_snd_serialize(serial_t *s)
    if (active && !s->saving && s->buf)
       st_chips_load(chips);
    serial_u32(s, &countdown);
-   if (!s->saving && s->buf && !countdown)
+   /* only while the driver plays: otherwise countdown stays 0, so a state
+      saved right after loading is the same as the one loaded */
+   if (!s->saving && s->buf && active && !countdown)
       countdown = PER_TICK;
 }

@@ -415,7 +415,9 @@ amiga_snd_serialize(serial_t *s)
       serial_paula_s32(s, &paula.hp_out[k]);
    }
    serial_u32(s, &countdown);
-   if (!s->saving && s->buf && !countdown)
+   /* only while the driver plays: in the Atari ST version countdown stays 0,
+      so a state saved right after loading is the same as the one loaded */
+   if (!s->saving && s->buf && active && !countdown)
       countdown = PER_TICK;
 }
 

@@ -56,3 +56,11 @@ libretro/xrick-libretro at fcfde36.
   `jni/Android.mk`), for AtariAudio.
 - The first Amiga version, with sounds pre-rendered to WAV files (11 MB),
   was replaced by the driver itself (86 KB package) before any release.
+
+### Fixed
+
+- A state loaded while a sound driver was not in use (the Amiga driver in the
+  Atari ST version, the Atari ST driver in the Amiga version or with the
+  WAVs) set that driver's tick countdown, so a state saved right after
+  loading was not byte-identical to the one loaded. Found by the save-state
+  test; the format is unchanged.
