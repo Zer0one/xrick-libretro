@@ -35,10 +35,11 @@ it is or in a zip, instead of the packages:
   core plays the Atari ST version with that disk's own sound driver;
 - the Amiga disk: the original release (No-Intro "Rick Dangerous
   (Europe)"), the MicroStyle re-releases (No-Intro "(Level Select) (Alt)" and
-  "(Unlimited Lives) (Alt 2)"), the Kixx re-release (disk 1), and the TOSEC
-  cracks by Band, Flashtro and Quartex (QTX); an ADF, or the IPF itself.
+  "(Unlimited Lives) (Alt 2)"), the Kixx re-release (disk 1), and all the
+  TOSEC cracks (Band, Flashtro, Quartex and its re-packs by Top Swap, Setrox
+  and Trilogy, OCL, AFL-Genesis); an ADF, or the IPF itself.
   The core plays the Amiga version with that disk's own driver, after
-  unpacking it where the disk packs it (Kixx, QTX) and restoring the few
+  unpacking it where the disk packs it (Kixx and most cracks) and restoring the few
   bytes some of them change in it. The game itself stays the original: level
   selects, unlimited lives and trainers have no effect. An IPF is read through capsimg, the SPS library PUAE
   uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
@@ -48,9 +49,8 @@ The core decrypts the driver from the disk's sectors and needs nothing in the
 system directory: the graphics and levels are compiled in, and the WAV sounds
 of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
-accepted only when the driver it gives matches the package's exactly. The
-other TOSEC cracks (OCL, AFL-Genesis, and the QTX ones repacked by Top Swap,
-Setrox and Trilogy) are not read; an image that is refused,
+accepted only when the driver it gives matches the package's exactly. An
+image that is refused,
 or a zip holding one, gets a message and does not load. See `docs/DATA_PACKAGE.md`,
 "Disk images".
 

@@ -17,9 +17,12 @@
  *   4. for each other release or crack (amiga_variants.h), a synthetic
  *      sound placed at its runs comes back with its changed bytes restored
  *      and zeros where no run lies; with the CRC check it is refused;
- *   5. the unpackers (amiga_unpack.c) refuse damaged RNC files and random
- *      data without reading out of bounds (run it under ASan), and the
- *      AmigaDOS reader survives a disk of random blocks.
+ *   5. the unpackers (amiga_unpack.c) refuse damaged files without reading
+ *      or writing out of bounds (run it under ASan): RNC with valid headers,
+ *      and each cruncher's data reader (Quartex, ByteKiller and Tetragon's
+ *      variant, OCL, TBC, Trilogy) on random data, as their decrunchers'
+ *      code is not in this test; the AmigaDOS reader survives a disk of
+ *      random blocks.
  *
  * With ADF... (images of the original disk or of the other releases and
  * cracks; not in CI) each must be accepted.
@@ -137,6 +140,53 @@ main(int argc, char **argv)
         none = 0;
     }
     CHECK(none, "damaged RNC files and random data are refused");
+    /* each data reader on random data, with plausible sizes in its header */
+    {
+      unsigned survived = 0;
+      for (t = 0; t < 2000; t++) {
+        size_t n = 0x400 + (size_t)(rnd() << 8 | rnd()) * 2u % (sizeof file - 0x400);
+        long h = (long)(rnd() * 4u);
+        u32 usize = 0x100u + (u32)(rnd() << 8 | rnd()) * 4u;
+        for (k = 0; k < n; k++)
+          file[k] = rnd();
+        switch (t % 6) {
+        case 0:
+          put_be32(file + 0x104 - 0x100 + h, (u32)(rnd() & 0x3f));
+          survived += qtx_data(file, n, h, big) == 0;
+          break;
+        case 1:
+          put_be32(file + h, (u32)(n - (size_t)h - 12) & ~3u);
+          put_be32(file + h + 4, usize);
+          survived += bytekiller_data(file, n, h, 0, big) == 0;
+          break;
+        case 2:
+          put_be32(file + n - 4, usize);
+          survived += bytekiller_data(file, n, (long)n, 1, big) <= usize;
+          break;
+        case 3:
+          put_be32(file + h + 0x13c, (u32)(n - (size_t)h - 0x140));
+          put_be32(file + n - 4, usize);
+          survived += ocl_data(file, n, h, big) <= usize;
+          break;
+        case 4:
+          put_be32(file + h, usize);
+          put_be32(file + h + 4, (u32)(n - (size_t)h - 8));
+          file[n - 2] = 0;
+          file[n - 1] = (u8)(1 + rnd() % 16);
+          survived += tbc_data(file, n, h, big) <= usize;
+          break;
+        default:
+          put_be32(file + h, usize);
+          put_be32(file + h + 4, usize / 2u);
+          put_be32(file + h + 12, usize / 4u);
+          put_be32(file + h + 16, (u32)(n - 0x300));
+          put_be32(file + h + 20, 0x100u);
+          survived += trilogy_data(file, n, h, 0x300, big) <= usize;
+          break;
+        }
+      }
+      CHECK(survived == 2000, "the crunchers' data readers survive random data");
+    }
     /* random blocks whose links point inside the disk: directories, files,
        hash chains and data blocks that loop or end anywhere */
     for (k = 0; k < AMIGA_DISK_ADF_SIZE; k++)

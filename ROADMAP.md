@@ -56,9 +56,9 @@
       as xrick2-libretro.
 - [x] Amiga: the Kixx re-release (RNC-packed file) and the TOSEC cracks by
       Band, Flashtro and Quartex (QTX cruncher), `amiga_unpack.c`.
-- [ ] Optional, Andrea to decide: the other packed TOSEC cracks, one
-      unpacker each (OCL x4; AFL-Genesis x2; the QTX ones repacked by Top
-      Swap, Setrox, Trilogy).
+- [x] Amiga: the other packed TOSEC cracks, one unpacker each (OCL x4,
+      TBC included; AFL-Genesis x2; the QTX ones repacked by Top Swap,
+      Setrox, Trilogy).
 - [ ] Optional: tools/extract_amiga_sound.py could read the ADF instead of a
       PUAE capture, with the same decoding.
 

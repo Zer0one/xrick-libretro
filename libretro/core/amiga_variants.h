@@ -6,7 +6,7 @@
  * taken from the original release. amiga_disk.c copies the runs, writes the
  * fixes back and checks the result's CRC-32. The only game data in the
  * table: the same exception as xrick2-libretro's rd2_amiga_fixes.h, approved
- * by Andrea on 2026-12-09. 103 bytes.
+ * by Andrea on 2026-12-09. 230 bytes.
  *
  * Layouts (dumps with the same layout share one):
  *   0: MicroStyle re-release, SPS 2294 (No-Intro Level Select (Alt)) = TOSEC (MicroStyle)[t +11 Flashtro][level select];
@@ -19,14 +19,20 @@
  *      in the ADF, 213 runs, 0 bytes restored
  *   4: TOSEC [cr Flashtro][t +11 Flashtro] = TOSEC [cr Flashtro][m NTSC trainer][t +11 Flashtro];
  *      in the ADF, 4 runs, 47 bytes restored
- *   5: TOSEC [cr QTX] = TOSEC [cr QTX][a] = TOSEC [cr QTX][h ACU] = TOSEC [cr QTX][h Orion] = TOSEC [cr QTX][h Orion - UAE Files Archive] = TOSEC [cr QTX][h Piranhas] = TOSEC [cr QTX][h TFS];
+ *   5: TOSEC [cr QTX] = TOSEC [cr QTX][a] = TOSEC [cr QTX][h ACU] = TOSEC [cr QTX][h Orion] = TOSEC [cr QTX][h Orion - UAE Files Archive] = TOSEC [cr QTX][h Piranhas] = TOSEC [cr QTX][h TFS] = TOSEC [cr QTX][t +4 Setrox] = TOSEC [cr QTX][t +5 Trilogy];
  *      in the unpacked file, 2 runs, 0 bytes restored
+ *   6: TOSEC [cr OCL][t +4 OCL] = TOSEC [cr OCL][t +4 OCL][a] = TOSEC [cr OCL][t +4 OCL][a2] = TOSEC [cr OCL][f AGA TBC][t +5 TBC];
+ *      in the unpacked file, 2 runs, 0 bytes restored
+ *   7: TOSEC [cr QTX][t +3 Top Swap][v Byte Bandit 1];
+ *      in the unpacked file, 2 runs, 0 bytes restored
+ *   8: TOSEC [cr][t +5 AFL - Genesis] = TOSEC [cr][t +5 AFL - Genesis][v Byte Bandit 1];
+ *      in the unpacked file, 4 runs, 127 bytes restored
  */
 
 #ifndef XRICK_AMIGA_VARIANTS_H
 #define XRICK_AMIGA_VARIANTS_H
 
-#define AMIGA_VARIANTS 6
+#define AMIGA_VARIANTS 9
 
 /* X(layout, source): 0 the ADF, 1 a packed file on it, unpacked */
 #define AMIGA_VARIANT_SOURCES(X) \
@@ -36,6 +42,9 @@
   X(3, 0) \
   X(4, 0) \
   X(5, 1) \
+  X(6, 1) \
+  X(7, 1) \
+  X(8, 1) \
 
 /* X(layout, offset in amiga_sound.bin, offset in the source, length) */
 #define AMIGA_VARIANT_RUNS(X) \
@@ -283,6 +292,14 @@
   X(4, 0x01234u, 0x38c1cu, 101990u) \
   X(5, 0x00000u, 0x29c52u, 4660u) \
   X(5, 0x01234u, 0x3233cu, 102176u) \
+  X(6, 0x00000u, 0x29f32u, 4660u) \
+  X(6, 0x01234u, 0x3261cu, 102176u) \
+  X(7, 0x00000u, 0x29c58u, 4660u) \
+  X(7, 0x01234u, 0x32342u, 100836u) \
+  X(8, 0x00000u, 0x29cf8u, 756u) \
+  X(8, 0x002f4u, 0x2a004u, 21u) \
+  X(8, 0x00309u, 0x2a001u, 3883u) \
+  X(8, 0x01234u, 0x323e2u, 98076u) \
 
 /* X(layout, offset in amiga_sound.bin, length, original bytes) */
 #define AMIGA_VARIANT_FIXES(X) \
@@ -363,5 +380,13 @@
   X(4, 0x006cdu, 3u, "\x00\x00\x00") \
   X(4, 0x006d1u, 1u, "\x00") \
   X(4, 0x006d3u, 2u, "\x00\x00") \
+  X(8, 0x190c9u, 2u, "\x61\x6d") \
+  X(8, 0x190ccu, 39u, "\x20\x64\x65\x64\x69\x63\x61\x74\x65\x64\x20\x74\x6f\x20\x4a\x61\x79\x6e\x65\x2c\x20\x77\x69\x74\x68\x20\x61\x6c\x6c\x20\x6d\x79\x20\x6c\x6f\x76\x65\x20\x34") \
+  X(8, 0x190f4u, 3u, "\x76\x65\x72") \
+  X(8, 0x190f8u, 7u, "\x2d\x20\x53\x69\x6d\x6f\x6e") \
+  X(8, 0x19100u, 22u, "\x50\x68\x69\x70\x70\x73\x20\x30\x33\x2f\x30\x32\x2f\x31\x39\x38\x39\x2e\x55\x20\x6d\x75") \
+  X(8, 0x19117u, 24u, "\x74\x20\x62\x65\x20\x68\x61\x63\x6b\x69\x6e\x67\x20\x74\x6f\x20\x67\x65\x74\x20\x68\x65\x72\x65") \
+  X(8, 0x19130u, 11u, "\x2d\x20\x41\x6c\x6c\x20\x74\x68\x65\x20\x62") \
+  X(8, 0x1913du, 19u, "\x74\x20\x32\x20\x55\x20\x34\x20\x74\x68\x65\x20\x66\x75\x74\x75\x72\x65\x2e") \
 
 #endif /* XRICK_AMIGA_VARIANTS_H */

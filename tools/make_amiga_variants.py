@@ -4,8 +4,8 @@
 The Amiga releases and cracks of Rick Dangerous other than the original hold
 the game unencrypted: in plain sectors (the MicroStyle re-releases, SPS 2294
 and 2372; the Band and Flashtro cracks), or in an AmigaDOS file packed with
-Rob Northen's RNC method 1 (the Kixx re-release, SPS 3042) or with the
-Quartex cruncher (the QTX cracks). The driver and samples then lie elsewhere
+Rob Northen's RNC method 1 (the Kixx re-release, SPS 3042) or with a
+cracker's cruncher (Quartex, OCL, TBC, Tetragon, Trilogy, ByteKiller). The driver and samples then lie elsewhere
 than in the original's program and, in some, with a few bytes changed. For
 each dump this tool records, in the ADF or in the unpacked file:
 
@@ -172,11 +172,10 @@ def find_sig(f, sig, length, crc):
 
 
 def qtx_unpack(f):
-    """The Quartex cruncher (the QTX cracks): the code hunk copies itself
-    from +$8c to $100 and unpacks the program backwards to $152e0."""
+    """The Quartex cruncher (the QTX cracks; Setrox's is the same code hunk,
+    saved without its hunk header): the code hunk copies itself from +$8c to
+    $100 and unpacks the program backwards to $152e0."""
     for j in find_sig(f, QTX_HEAD, QTX_SIG[1] - QTX_SIG[0], QTX_SIG[2]):
-        if j - (QTX_SIG[0] - 0x100) != 0x24 + 0x8c or f[:4] != b'\x00\x00\x03\xf3':
-            continue    # the one-hunk executable: the code hunk at +$24
         u = qtx_at(f, j - (QTX_SIG[0] - 0x100))
         if u:
             return u
@@ -261,7 +260,381 @@ def qtx_at(f, base):
     return bytes(out) if a1 == 0 else None
 
 
-UNPACKERS = (rnc1_unpack, qtx_unpack)
+def bits_backward_long(f, a0, first):
+    """The bit reader of the ByteKiller family: longs read backwards, bits
+    LSB first, the top bit of each new long a marker."""
+    st = [first, a0]
+    lng = lambda o: struct.unpack('>I', f[o:o + 4])[0]
+
+    def bit():
+        d0 = st[0]
+        c, d0 = d0 & 1, d0 >> 1
+        if d0 == 0:
+            st[1] -= 4
+            x = lng(st[1])
+            c, d0 = x & 1, x >> 1 | 0x80000000
+        st[0] = d0
+        return c
+
+    def bits(n):
+        v = 0
+        for _ in range(n):
+            v = v << 1 | bit()
+        return v
+    return st, bit, bits
+
+
+def bytekiller(f, h, variant=0):
+    """ByteKiller (AFL-Genesis; variant 1, Top Swap's Tetragon packer: 7 bits
+    for a long literal run, 4 added to a long match). h: the header (packed
+    size, unpacked size, checksum) for variant 0; for variant 1 the end of
+    the stream, whose last long is the unpacked size."""
+    lng = lambda o: struct.unpack('>I', f[o:o + 4])[0]
+    if variant == 0:
+        psize, usize, check = lng(h), lng(h + 4), lng(h + 8)
+        a0 = h + 12 + psize - 4
+    else:
+        usize, check = lng(h - 4), 0
+        a0 = h - 8
+    if usize > 0x60000:
+        return None
+    first = lng(a0)
+    st, bit, bits = bits_backward_long(f, a0, first)
+    out = bytearray(usize)
+    a2 = usize
+    try:
+        while a2 > 0:
+            if not bit():
+                if bit():
+                    d1, d3, n = 8, 1, None
+                else:
+                    n = bits(3)
+            else:
+                d2 = bits(2)
+                if d2 < 2:
+                    d1, d3, n = 9 + d2, d2 + 2, None
+                elif d2 == 3:
+                    n = bits(7 if variant else 8) + 8
+                else:
+                    d3, d1, n = bits(8) + (4 if variant else 0), 12, None
+            if n is not None:
+                if n + 1 > a2:
+                    return None
+                for _ in range(n + 1):
+                    a2 -= 1
+                    out[a2] = bits(8)
+            else:
+                off = bits(d1)
+                if d3 + 1 > a2 or a2 + off > usize:
+                    return None
+                for _ in range(d3 + 1):
+                    a2 -= 1
+                    out[a2] = out[a2 + off]
+    except (IndexError, struct.error):
+        return None
+    if variant == 0:                  # every long read, xored, gives the check
+        for o in range(st[1], a0 + 4, 4):
+            check ^= lng(o)
+        if check:
+            return None
+    return bytes(out)
+
+
+def bytekiller_scan(f):
+    """AFL-Genesis: the game is a ByteKiller block somewhere in the file."""
+    for h in range(0, len(f) - 12, 2):
+        p, u = struct.unpack('>II', f[h:h + 8])
+        if 0x40000 <= u <= 0x60000 and 0x8000 <= p and h + 12 + p <= len(f):
+            out = bytekiller(f, h)
+            if out:
+                return out
+    return None
+
+
+TETRAGON_SIG = (bytes.fromhex('7e0041fa00e44bf900dff180d1fc'), 0xe8, 0x14cd8870)
+
+
+def tetragon_unpack(f):
+    """Top Swap: Tetragon's packer (a ByteKiller variant), then a run-length
+    pass (marker $97: count+3 copies, or the marker itself after a 0)."""
+    for j in find_sig(f, TETRAGON_SIG[0], TETRAGON_SIG[1], TETRAGON_SIG[2]):
+        end = j + 0xe8 + struct.unpack('>I', f[j + 0x0e:j + 0x12])[0]
+        u = bytekiller(f, end, 1) if end <= len(f) else None
+        if not u:
+            continue
+        out, i = bytearray(), 0
+        while i < len(u):
+            x = u[i]
+            i += 1
+            if x == 0x97 and i < len(u):
+                n = u[i]
+                i += 1
+                if n and i < len(u):
+                    x = u[i]
+                    i += 1
+                    out += bytes([x]) * (n + 2)
+            out.append(x)
+        return bytes(out)
+    return None
+
+
+OCL_SIG = (bytes.fromhex('47fa0132200b222b000841fa0134d1c1'), 0x134, 0x4bd1183f)
+
+
+def ocl_unpack(f):
+    """OCL: the code hunk's first $134 bytes unpack the data after them."""
+    lng = lambda o: struct.unpack('>I', f[o:o + 4])[0]
+    for j in find_sig(f, OCL_SIG[0], OCL_SIG[1], OCL_SIG[2]):
+        size = lng(j + 0x13c)
+        end = j + 0x140 + size
+        if end > len(f) or lng(end - 4) > 0x60000:
+            continue
+        usize = lng(end - 4)
+        st, bit, bits = bits_backward_long(f, end - 8, lng(end - 8))
+        out = bytearray(usize)
+        a2 = usize
+        try:
+            while True:
+                d2 = bits(3)
+                if d2:
+                    if d2 == 7:
+                        if not bit():
+                            d2 = bits(4) + 7
+                        else:
+                            d2 = bits(10) or bits(18)
+                    if d2 > a2:
+                        break
+                    for _ in range(d2):
+                        a2 -= 1
+                        out[a2] = bits(8)
+                if a2 <= 0:
+                    return bytes(out)
+                d2, d3, d1 = bits(2), 2, 8
+                if d2 == 2:
+                    d3 = 4
+                    d1 = 16 if not bit() else (8 if bit() else 12)
+                elif d2 == 1:
+                    d3 = 3
+                    d1 = 8 if bit() else 14
+                elif d2 == 3:
+                    d2 = bits(2)
+                    d3 = bits(8) if d2 == 3 else bits(2) + 7 if d2 == 2 else d2 + 5
+                    d1 = 16 if not bit() else (8 if bit() else 12)
+                off = bits(d1)
+                if d3 > a2 or a2 + off > usize:
+                    break
+                for _ in range(d3):
+                    a2 -= 1
+                    out[a2] = out[a2 + off]
+        except (IndexError, struct.error):
+            pass
+    return None
+
+
+TBC_SIG = (bytes.fromhex('48e77fff45fa012243f900015000221a'), 0x128, 0x776bafb0)
+
+
+def tbc_unpack(f):
+    """The TBC A1200 trainer: its decruncher, then a header (unpacked size,
+    packed size) and the data; words read backwards, bits LSB first."""
+    lng = lambda o: struct.unpack('>I', f[o:o + 4])[0]
+    wrd = lambda o: struct.unpack('>H', f[o:o + 2])[0]
+    for j in find_sig(f, TBC_SIG[0], TBC_SIG[1], TBC_SIG[2]):
+        h = j + 0x128
+        usize, psize = lng(h), lng(h + 4)
+        if usize > 0x60000 or h + 8 + psize > len(f):
+            continue
+        a2 = h + 8 + psize - 2
+        d0 = wrd(a2)
+        a2 -= 4
+        st = {'d6': lng(a2) >> (16 - d0), 'd7': d0, 'a2': a2}
+
+        def bit():
+            st['d7'] = (st['d7'] - 1) & 0xffff
+            c = st['d6'] & 1
+            st['d6'] >>= 1
+            if st['d7'] == 0:
+                st['d7'] = 16
+                st['a2'] -= 2
+                st['d6'] = (st['d6'] & 0xffff) | wrd(st['a2']) << 16
+            return c
+
+        def bits(n):
+            d6 = st['d6']
+            v = d6 & ((1 << n) - 1)
+            d6 >>= n
+            st['d7'] -= n
+            if st['d7'] <= 0:
+                st['d7'] += 16
+                k = st['d7']
+                d6 = (d6 >> k | d6 << (32 - k)) & 0xffffffff
+                st['a2'] -= 2
+                d6 = (d6 & 0xffff0000) | wrd(st['a2'])
+                d6 = (d6 << k | d6 >> (32 - k)) & 0xffffffff
+            st['d6'] = d6
+            return v
+
+        out = bytearray(usize)
+        a1 = usize
+        try:
+            while a1 > 0:
+                if bit():
+                    d4 = 0
+                else:
+                    if not bit():
+                        d1, d4 = 1, 1
+                    elif not bit():
+                        d1, d4 = 2, 3
+                    elif not bit():
+                        d1, d4 = 4, 7
+                    else:
+                        d1, d4 = 8, 23
+                    d4 += bits(d1)
+                    if d4 != 22:
+                        if d4 > 22:
+                            d4 -= 1
+                        if not bit():
+                            d1, d2 = 9, 32
+                        elif not bit():
+                            d1, d2 = 5, 0
+                        else:
+                            d1, d2 = 14, 0x220
+                        off = bits(d1) + d2
+                        if d4 + 1 > a1 or a1 + off > usize:
+                            break
+                        for _ in range(d4 + 1):
+                            a1 -= 1
+                            out[a1] = out[a1 + off]
+                        continue
+                    d4 = 14 + bits(5 if bit() else 14)
+                if d4 + 1 > a1:
+                    break
+                for _ in range(d4 + 1):
+                    a1 -= 1
+                    out[a1] = bits(8)
+            else:
+                return bytes(out)
+        except (IndexError, struct.error):
+            pass
+    return None
+
+
+TRILOGY_SIG = (bytes.fromhex('4df900dff09643fa05684bfa0140246d'), 0x14c, 0x5e77ad96)
+
+
+def trilogy_unpack(f):
+    """Trilogy: Huffman codes (a tree of words, leaves >= $400), then an LZ
+    and run pass with the markers 'FUCK', then a run pass; each backwards and
+    in place, as the original does at $30000."""
+    lng = lambda o: struct.unpack('>I', f[o:o + 4])[0]
+    wrd = lambda o: struct.unpack('>H', f[o:o + 2])[0]
+    for j in find_sig(f, TRILOGY_SIG[0], TRILOGY_SIG[1], TRILOGY_SIG[2]):
+        s, stream = j + 0x14c, j + 0x570
+        len0, len2, len1 = lng(s), lng(s + 4), lng(s + 12)
+        slen, tsize = lng(s + 16), lng(s + 20)
+        m8, m9, ma, mb = f[s + 8:s + 12]
+        m20, m21, m22, m23 = f[s + 0x20:s + 0x24]
+        tab = s + 0x24
+        root = tab + tsize // 2
+        if max(len0, len1, len2) > 0x60000 or stream + slen > len(f):
+            continue
+        mem = bytearray(max(len0, len1, len2))
+        try:
+            a1 = stream + slen - 8
+            d5, d4, d7 = lng(a1 + 4), lng(a1), 31
+            a2 = len1
+            for _ in range(len1):
+                a3 = root
+                while True:
+                    b = d5 & 1
+                    d5 >>= 1
+                    d7 -= 1
+                    if d7 < 0:
+                        d7, d5 = 31, d4
+                        a1 -= 4
+                        d4 = lng(a1) if a1 >= 0 else 0  # read on below, as the original
+                    a3 += (b ^ 1) * 2
+                    v = wrd(a3)
+                    if v >= 0x400:
+                        break
+                    a3 = tab + v
+                a2 -= 1
+                mem[a2] = v & 0xff
+            a0, a2 = len2, len1
+            while a2 > 0:
+                a2 -= 1
+                d0 = mem[a2]
+                d4 = d1 = None
+                if d0 == m22:
+                    a2 -= 1
+                    d1 = mem[a2]
+                    if d1:
+                        a2 -= 1
+                        d0 = mem[a2]
+                        for x in (d0, d1, d0, d1):
+                            a0 -= 1
+                            mem[a0] = x
+                        continue
+                    d1 = None
+                elif d0 in (m21, m23):
+                    a2 -= 1
+                    d1 = mem[a2] or None
+                    d4 = 2 if d0 == m21 else 3
+                elif d0 == m20:
+                    a2 -= 1
+                    d1, d4 = mem[a2], 3
+                    if d1:
+                        a2 -= 1
+                        d1 |= mem[a2] << 8
+                    else:
+                        d1 = None
+                elif d0 == mb:
+                    a2 -= 1
+                    d4 = mem[a2]
+                    if d4:
+                        a2 -= 2
+                        d1 = mem[a2 + 1] | mem[a2] << 8
+                if d1 is None:
+                    a0 -= 1
+                    mem[a0] = d0
+                else:
+                    a3 = a0 + d1
+                    for _ in range(d4 + 1):
+                        a3 -= 1
+                        a0 -= 1
+                        mem[a0] = mem[a3]
+            a0, a1 = len0, len2 - 1
+            d1 = mem[a1]
+            while a0 > 0:
+                if d1 in (m8, m9):
+                    d2 = d1
+                    a1 -= 1
+                    d4 = mem[a1]
+                    if d4 < 3:
+                        d3 = d2
+                        a1 -= 1
+                        d1 = mem[a1] if a1 >= 0 else 0
+                    elif d2 == m9:
+                        a1 -= 1
+                        d1, d3 = mem[a1] if a1 >= 0 else 0, ma
+                    else:
+                        a1 -= 2
+                        d3, d1 = mem[a1 + 1], mem[a1] if a1 >= 0 else 0
+                    for _ in range(d4 + 1):
+                        a0 -= 1
+                        mem[a0] = d3
+                else:
+                    a1 -= 1
+                    a0 -= 1
+                    mem[a0], d1 = d1, mem[a1] if a1 >= 0 else 0
+            return bytes(mem[:len0])
+        except (IndexError, struct.error):
+            pass
+    return None
+
+
+UNPACKERS = (rnc1_unpack, qtx_unpack, ocl_unpack, tbc_unpack, tetragon_unpack,
+             trilogy_unpack, bytekiller_scan)
 
 
 def sources(adf):

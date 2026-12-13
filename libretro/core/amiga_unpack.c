@@ -17,9 +17,15 @@
  *
  * The Quartex cruncher (the QTX cracks' "rickdangrous"): a one-hunk
  * executable whose code copies itself from +$8c to $100 and unpacks the
- * program backwards to $152e0, then runs it. Ported from that code, read
- * on the [cr QTX] dump. The decruncher is found by its first 16 bytes and
- * must match the known one by CRC-32, its tables included.
+ * program backwards to $152e0, then runs it (Setrox saved the code hunk
+ * without its header). Ported from that code, read on the [cr QTX] dump.
+ *
+ * The other crunchers of the TOSEC cracks, each ported from its dump's code
+ * and unpacking backwards: OCL's, the TBC trainer's (16-bit words), the
+ * ByteKiller of AFL-Genesis and Tetragon's variant of it with a run pass
+ * (Top Swap), and Trilogy's (Huffman codes, an LZ and pair pass, a run
+ * pass). Each decruncher is found by its first 16 bytes and must match the
+ * known one by CRC-32, its tables included.
  */
 
 #include <string.h>
@@ -313,6 +319,17 @@ find_sig(const u8 *f, size_t size, const cruncher_t *sig, size_t *from)
   return -1;
 }
 
+/* a big-endian long of f at o, or set *bad */
+static u32
+lng_at(const u8 *f, size_t size, long o, int *bad)
+{
+  if (o < 0 || (size_t)o + 4 > size) {
+    *bad = 1;
+    return 0;
+  }
+  return ube32(f + o);
+}
+
 /* ---- the Quartex cruncher ---- */
 
 /* the decruncher, $136-$290 once copied to $100: its CRC-32, tables inside */
@@ -465,9 +482,579 @@ qtx_unpack(const u8 *f, size_t size, u8 *out)
   size_t from = 0, n;
   long j;
   while ((j = find_sig(f, size, &qtx_sig, &from)) >= 0)
-    /* the one-hunk executable: the code hunk at +$24, $100 at +$8c in it */
-    if (j - (0x136 - 0x100) == 0x24 + 0x8c && ube32(f) == 0x3f3u &&
-        (n = qtx_data(f, size, j - (0x136 - 0x100), out)) != 0)
+    if ((n = qtx_data(f, size, j - (0x136 - 0x100), out)) != 0)
+      return n;
+  return 0;
+}
+
+/* ---- the ByteKiller family's bit reader: longs read backwards ---- */
+
+typedef struct {
+  const u8 *f;
+  size_t size;
+  long a0, low;                 /* the long read last; the stream's start */
+  u32 d0;
+  int bad;
+} lbits_t;
+
+static void
+lbits_init(lbits_t *r, const u8 *f, size_t size, long a0, long low)
+{
+  r->f = f;
+  r->size = size;
+  r->a0 = a0;
+  r->low = low;
+  r->bad = 0;
+  r->d0 = lng_at(f, size, a0, &r->bad);
+}
+
+static unsigned
+lbit(lbits_t *r)
+{
+  unsigned c = r->d0 & 1u;
+  r->d0 >>= 1;
+  if (!r->d0) {                 /* the marker left: next long, X set, roxr */
+    u32 x;
+    r->a0 -= 4;
+    if (r->a0 < r->low)
+      r->bad = 1;
+    x = lng_at(r->f, r->size, r->a0, &r->bad);
+    c = x & 1u;
+    r->d0 = x >> 1 | 0x80000000u;
+  }
+  return c;
+}
+
+static u32
+lbits(lbits_t *r, int n)
+{
+  u32 v = 0;
+  while (n-- > 0)
+    v = v << 1 | lbit(r);
+  return v;
+}
+
+/*
+ * ByteKiller (the AFL-Genesis crack), and Tetragon's variant of it (Top
+ * Swap: 7 bits for a long literal run, 4 added to a long match). Variant 0:
+ * h is the header (packed size, unpacked size, checksum, the xor of every
+ * long of the stream); variant 1: h is the stream's end, its last long the
+ * unpacked size. Unpacks backwards.
+ */
+static size_t
+bytekiller_data(const u8 *f, size_t size, long h, int variant, u8 *out)
+{
+  lbits_t r;
+  u32 usize, check = 0, a2;
+  long a0, low;
+  int bad = 0;
+  if (variant == 0) {
+    u32 psize = lng_at(f, size, h, &bad);
+    usize = lng_at(f, size, h + 4, &bad);
+    check = lng_at(f, size, h + 8, &bad);
+    if (bad || psize > size)
+      return 0;
+    low = h + 12;
+    a0 = low + (long)psize - 4;
+  } else {
+    usize = lng_at(f, size, h - 4, &bad);
+    low = 0;
+    a0 = h - 8;
+  }
+  if (bad || usize > AMIGA_UNPACK_OUT_MAX || a0 < low)
+    return 0;
+  lbits_init(&r, f, size, a0, low);
+  a2 = usize;
+  while (a2 > 0 && !r.bad) {
+    u32 n = 0, d1 = 0, d3 = 0, k;
+    int lit;
+    if (!lbit(&r)) {
+      if (lbit(&r)) {
+        d1 = 8;
+        d3 = 1;
+        lit = 0;
+      } else {
+        n = lbits(&r, 3);
+        lit = 1;
+      }
+    } else {
+      u32 d2 = lbits(&r, 2);
+      if (d2 < 2) {
+        d1 = 9 + d2;
+        d3 = d2 + 2;
+        lit = 0;
+      } else if (d2 == 3) {
+        n = lbits(&r, variant ? 7 : 8) + 8;
+        lit = 1;
+      } else {
+        d3 = lbits(&r, 8) + (variant ? 4u : 0u);
+        d1 = 12;
+        lit = 0;
+      }
+    }
+    if (lit) {
+      if (n + 1 > a2)
+        return 0;
+      for (k = 0; k <= n; k++)
+        out[--a2] = (u8)lbits(&r, 8);
+    } else {
+      u32 off = lbits(&r, (int)d1);
+      if (d3 + 1 > a2 || a2 + off > usize)
+        return 0;
+      for (k = 0; k <= d3; k++) {
+        a2--;
+        out[a2] = out[a2 + off];
+      }
+    }
+  }
+  if (r.bad || a2)
+    return 0;
+  if (variant == 0) {
+    long o;
+    for (o = r.a0; o <= a0; o += 4)
+      check ^= ube32(f + o);
+    if (check)
+      return 0;
+  }
+  return usize;
+}
+
+/* AFL-Genesis: a ByteKiller block with a checksum, somewhere in the file */
+static size_t
+bytekiller_scan(const u8 *f, size_t size, u8 *out)
+{
+  size_t h, n;
+  for (h = 0; h + 12 <= size; h += 2) {
+    u32 p = ube32(f + h), u = ube32(f + h + 4);
+    if (u >= 0x40000u && u <= AMIGA_UNPACK_OUT_MAX && p >= 0x8000u && p <= size - h - 12 &&
+        (n = bytekiller_data(f, size, (long)h, 0, out)) != 0)
+      return n;
+  }
+  return 0;
+}
+
+/* Top Swap's Tetragon packer: the variant, then runs (marker $97) */
+static const cruncher_t tetragon_sig = {
+  { 0x7e, 0x00, 0x41, 0xfa, 0x00, 0xe4, 0x4b, 0xf9,
+    0x00, 0xdf, 0xf1, 0x80, 0xd1, 0xfc, 0x00, 0x02 }, 0xe8u, 0x14cd8870u };
+
+static size_t
+tetragon_unpack(const u8 *f, size_t size, u8 *out)
+{
+  size_t from = 0;
+  long j;
+  while ((j = find_sig(f, size, &tetragon_sig, &from)) >= 0) {
+    u32 len = ube32(f + j + 0x0e), n;
+    size_t r, w = 0;
+    if (len > size - (size_t)j - 0xe8u)
+      continue;
+    /* unpack at the buffer's end, then expand the runs forward from 0 */
+    {
+      int bad = 0;
+      n = lng_at(f, size, j + 0xe8 + (long)len - 4, &bad);
+      if (bad || n > AMIGA_UNPACK_OUT_MAX)
+        continue;
+    }
+    r = AMIGA_UNPACK_OUT_MAX - n;
+    if (bytekiller_data(f, size, j + 0xe8 + (long)len, 1, out + r) != n)
+      continue;
+    while (r < AMIGA_UNPACK_OUT_MAX) {
+      u8 x = out[r++];
+      size_t count = 1;
+      if (x == 0x97 && r < AMIGA_UNPACK_OUT_MAX) {
+        u8 c = out[r++];
+        if (c && r < AMIGA_UNPACK_OUT_MAX) {
+          x = out[r++];
+          count = (size_t)c + 3;
+        }
+      }
+      if (w + count > r)          /* the output would overtake the input */
+        break;
+      memset(out + w, x, count);
+      w += count;
+    }
+    if (r == AMIGA_UNPACK_OUT_MAX)
+      return w;
+  }
+  return 0;
+}
+
+/* ---- OCL's cruncher ---- */
+
+/* the decruncher: the code hunk's first $134 bytes; then a struct (+4 the
+   destination, +8 the packed size) and the data from +$140 */
+static const cruncher_t ocl_sig = {
+  { 0x47, 0xfa, 0x01, 0x32, 0x20, 0x0b, 0x22, 0x2b,
+    0x00, 0x08, 0x41, 0xfa, 0x01, 0x34, 0xd1, 0xc1 }, 0x134u, 0x4bd1183fu };
+
+static u32
+ocl_dist(lbits_t *r)
+{
+  return !lbit(r) ? 16u : lbit(r) ? 8u : 12u;
+}
+
+static size_t
+ocl_data(const u8 *f, size_t size, long j, u8 *out)
+{
+  lbits_t r;
+  int bad = 0;
+  u32 psize = lng_at(f, size, j + 0x13c, &bad), usize, a2;
+  long end;
+  if (bad || psize > size || psize < 8)
+    return 0;
+  end = j + 0x140 + (long)psize;
+  usize = lng_at(f, size, end - 4, &bad);
+  if (bad || usize > AMIGA_UNPACK_OUT_MAX)
+    return 0;
+  lbits_init(&r, f, size, end - 8, j + 0x140);
+  a2 = usize;
+  while (!r.bad) {
+    u32 d1 = 8, d2 = lbits(&r, 3), d3 = 2, k, off;
+    if (d2) {                                   /* a literal run */
+      if (d2 == 7) {
+        if (!lbit(&r))
+          d2 = lbits(&r, 4) + 7;
+        else if ((d2 = lbits(&r, 10)) == 0)
+          d2 = lbits(&r, 18);
+      }
+      if (d2 > a2)
+        return 0;
+      for (k = 0; k < d2; k++)
+        out[--a2] = (u8)lbits(&r, 8);
+    }
+    if (a2 == 0)
+      break;
+    switch (lbits(&r, 2)) {                     /* a match */
+    case 0:
+      break;
+    case 1:
+      d3 = 3;
+      d1 = lbit(&r) ? 8 : 14;
+      break;
+    case 2:
+      d3 = 4;
+      d1 = ocl_dist(&r);
+      break;
+    default:
+      d2 = lbits(&r, 2);
+      d3 = d2 == 3 ? lbits(&r, 8) : d2 == 2 ? lbits(&r, 2) + 7 : d2 + 5;
+      d1 = ocl_dist(&r);
+      break;
+    }
+    off = lbits(&r, (int)d1);
+    if (d3 > a2 || a2 + off > usize)
+      return 0;
+    for (k = 0; k < d3; k++) {
+      a2--;
+      out[a2] = out[a2 + off];
+    }
+  }
+  return r.bad ? 0 : usize;
+}
+
+static size_t
+ocl_unpack(const u8 *f, size_t size, u8 *out)
+{
+  size_t from = 0, n;
+  long j;
+  while ((j = find_sig(f, size, &ocl_sig, &from)) >= 0)
+    if ((n = ocl_data(f, size, j, out)) != 0)
+      return n;
+  return 0;
+}
+
+/* ---- the TBC trainer's cruncher (the AGA OCL dump) ---- */
+
+/* the decruncher, then a header (unpacked size, packed size) and the data:
+   16-bit words read backwards, bits LSB first */
+static const cruncher_t tbc_sig = {
+  { 0x48, 0xe7, 0x7f, 0xff, 0x45, 0xfa, 0x01, 0x22,
+    0x43, 0xf9, 0x00, 0x01, 0x50, 0x00, 0x22, 0x1a }, 0x128u, 0x776bafb0u };
+
+typedef struct {
+  const u8 *f;
+  long a2, low;
+  u32 d6;
+  int d7, bad;
+} wbits_t;
+
+static u32
+wbits_word(wbits_t *r)
+{
+  r->a2 -= 2;
+  if (r->a2 < r->low) {
+    r->bad = 1;
+    return 0;
+  }
+  return (u32)r->f[r->a2] << 8 | r->f[r->a2 + 1];
+}
+
+static unsigned
+wbit(wbits_t *r)
+{
+  unsigned c = r->d6 & 1u;
+  r->d6 >>= 1;
+  if (--r->d7 == 0) {
+    r->d7 = 16;
+    r->d6 = (r->d6 & 0xffffu) | wbits_word(r) << 16;
+  }
+  return c;
+}
+
+static u32
+wbits(wbits_t *r, int n)
+{
+  u32 d6 = r->d6, v = d6 & ((1u << n) - 1u);
+  d6 >>= n;
+  r->d7 -= n;
+  if (r->d7 <= 0) {
+    int k = (r->d7 += 16);
+    d6 = d6 >> k | d6 << (32 - k);
+    d6 = (d6 & 0xffff0000u) | wbits_word(r);
+    d6 = d6 << k | d6 >> (32 - k);
+  }
+  r->d6 = d6;
+  return v;
+}
+
+static size_t
+tbc_data(const u8 *f, size_t size, long h, u8 *out)
+{
+  wbits_t r;
+  int bad = 0;
+  u32 usize = lng_at(f, size, h, &bad), psize = lng_at(f, size, h + 4, &bad), a1, d0;
+  if (bad || usize > AMIGA_UNPACK_OUT_MAX || psize < 6 || psize > size - (size_t)h - 8)
+    return 0;
+  r.f = f;
+  r.low = 0;                    /* the last words may lie in the header */
+  r.bad = 0;
+  r.a2 = h + 8 + (long)psize - 6;              /* a word, then a long */
+  d0 = (u32)f[r.a2 + 4] << 8 | f[r.a2 + 5];
+  r.d6 = ube32(f + r.a2);
+  if (d0 == 0 || d0 > 16)
+    return 0;
+  r.d6 >>= 16 - d0;
+  r.d7 = (int)d0;
+  a1 = usize;
+  while (a1 > 0 && !r.bad) {
+    u32 d1, d4, k;
+    if (wbit(&r))
+      d4 = 0;
+    else {
+      if (!wbit(&r)) {
+        d1 = 1; d4 = 1;
+      } else if (!wbit(&r)) {
+        d1 = 2; d4 = 3;
+      } else if (!wbit(&r)) {
+        d1 = 4; d4 = 7;
+      } else {
+        d1 = 8; d4 = 23;
+      }
+      d4 += wbits(&r, (int)d1);
+      if (d4 != 22) {                           /* a match */
+        u32 d2, off;
+        if (d4 > 22)
+          d4--;
+        if (!wbit(&r)) {
+          d1 = 9; d2 = 32;
+        } else if (!wbit(&r)) {
+          d1 = 5; d2 = 0;
+        } else {
+          d1 = 14; d2 = 0x220;
+        }
+        off = wbits(&r, (int)d1) + d2;
+        if (d4 + 1 > a1 || a1 + off > usize)
+          return 0;
+        for (k = 0; k <= d4; k++) {
+          a1--;
+          out[a1] = out[a1 + off];
+        }
+        continue;
+      }
+      d4 = 14 + wbits(&r, wbit(&r) ? 5 : 14);
+    }
+    if (d4 + 1 > a1)                            /* a literal run */
+      return 0;
+    for (k = 0; k <= d4; k++)
+      out[--a1] = (u8)wbits(&r, 8);
+  }
+  return r.bad || a1 ? 0 : usize;
+}
+
+static size_t
+tbc_unpack(const u8 *f, size_t size, u8 *out)
+{
+  size_t from = 0, n;
+  long j;
+  while ((j = find_sig(f, size, &tbc_sig, &from)) >= 0)
+    if ((n = tbc_data(f, size, j + 0x128, out)) != 0)
+      return n;
+  return 0;
+}
+
+/* ---- the Trilogy crack's cruncher ---- */
+
+/*
+ * The decruncher, then a header: three lengths, the markers of three
+ * passes, the stream's length and a Huffman tree of words (leaves >= $400).
+ * Huffman codes, an LZ and pair pass, then a run pass; each backwards and in
+ * place, as the original does at $30000.
+ */
+static const cruncher_t trilogy_sig = {
+  { 0x4d, 0xf9, 0x00, 0xdf, 0xf0, 0x96, 0x43, 0xfa,
+    0x05, 0x68, 0x4b, 0xfa, 0x01, 0x40, 0x24, 0x6d }, 0x14cu, 0x5e77ad96u };
+
+static size_t
+trilogy_data(const u8 *f, size_t size, long s, long stream, u8 *mem)
+{
+  int bad = 0;
+  u32 len0 = lng_at(f, size, s, &bad), len2 = lng_at(f, size, s + 4, &bad);
+  u32 len1 = lng_at(f, size, s + 12, &bad), slen = lng_at(f, size, s + 16, &bad);
+  u32 tsize = lng_at(f, size, s + 20, &bad);
+  u8 m8, m9, ma, mb, m20, m21, m22, m23;
+  long tab = s + 0x24, root, a1;
+  u32 d5, d4, i;
+  long a0, a2;
+  int d7;
+  if (bad || len0 > AMIGA_UNPACK_OUT_MAX || len1 > AMIGA_UNPACK_OUT_MAX ||
+      len2 > AMIGA_UNPACK_OUT_MAX || slen < 8 || slen > size || stream + (long)slen > (long)size ||
+      tsize > size || tab + (long)tsize > (long)size)
+    return 0;
+  m8 = f[s + 8]; m9 = f[s + 9]; ma = f[s + 10]; mb = f[s + 11];
+  m20 = f[s + 0x20]; m21 = f[s + 0x21]; m22 = f[s + 0x22]; m23 = f[s + 0x23];
+  root = tab + (long)(tsize / 2);
+  /* the Huffman codes, into mem[0, len1) */
+  a1 = stream + (long)slen - 8;
+  d5 = ube32(f + a1 + 4);
+  d4 = ube32(f + a1);
+  d7 = 31;
+  for (i = len1; i > 0; i--) {
+    long a3 = root;
+    unsigned v, depth = 0;
+    for (;;) {
+      unsigned b = d5 & 1u;
+      d5 >>= 1;
+      if (--d7 < 0) {
+        d7 = 31;
+        d5 = d4;
+        a1 -= 4;
+        d4 = a1 >= 0 ? ube32(f + a1) : 0;  /* read on below, as the original does */
+      }
+      a3 += (long)(b ^ 1u) * 2;
+      if (a3 < 0 || a3 + 2 > (long)size || ++depth > 64)
+        return 0;
+      v = (unsigned)f[a3] << 8 | f[a3 + 1];
+      if (v >= 0x400)
+        break;
+      a3 = tab + (long)v;
+    }
+    mem[i - 1] = (u8)v;
+  }
+  /* matches, pairs and literals, into mem[0, len2) */
+  a0 = (long)len2;
+  a2 = (long)len1;
+  while (a2 > 0) {
+    u32 d0 = mem[--a2], d1 = 0, n = 0;
+    int match = 0;
+    if (d0 == m22) {
+      if (a2 < 1)
+        return 0;
+      d1 = mem[--a2];
+      if (d1) {
+        if (a2 < 1 || a0 < 4)
+          return 0;
+        d0 = mem[--a2];
+        mem[--a0] = (u8)d0;
+        mem[--a0] = (u8)d1;
+        mem[--a0] = (u8)d0;
+        mem[--a0] = (u8)d1;
+        continue;
+      }
+    } else if (d0 == m21 || d0 == m23) {
+      if (a2 < 1)
+        return 0;
+      d1 = mem[--a2];
+      n = d0 == m21 ? 2 : 3;
+      match = d1 != 0;
+    } else if (d0 == m20) {
+      if (a2 < 1)
+        return 0;
+      d1 = mem[--a2];
+      n = 3;
+      if (d1) {
+        if (a2 < 1)
+          return 0;
+        d1 |= (u32)mem[--a2] << 8;
+        match = 1;
+      }
+    } else if (d0 == mb) {
+      if (a2 < 1)
+        return 0;
+      n = mem[--a2];
+      if (n) {
+        if (a2 < 2)
+          return 0;
+        a2 -= 2;
+        d1 = (u32)mem[a2] << 8 | mem[a2 + 1];
+        match = 1;
+      }
+    }
+    if (!match) {
+      if (a0 < 1)
+        return 0;
+      mem[--a0] = (u8)d0;
+    } else {
+      long a3 = a0 + (long)d1;
+      if (a0 < (long)n + 1 || a3 > (long)len2)
+        return 0;
+      for (i = 0; i <= n; i++)
+        mem[--a0] = mem[--a3];
+    }
+  }
+  /* runs, into mem[0, len0) */
+  a0 = (long)len0;
+  a1 = (long)len2 - 1;
+  if (a1 < 0)
+    return 0;
+#define TRI_NEXT() (--a1 >= 0 ? mem[a1] : 0u)
+  {
+    u32 d1 = mem[a1];
+    while (a0 > 0) {
+      if (d1 == m8 || d1 == m9) {
+        u32 d2 = d1, d3, n = TRI_NEXT();
+        if (n < 3) {
+          d3 = d2;
+          d1 = TRI_NEXT();
+        } else if (d2 == m9) {
+          d1 = TRI_NEXT();
+          d3 = ma;
+        } else {
+          d3 = TRI_NEXT();
+          d1 = TRI_NEXT();
+        }
+        if (a0 < (long)n + 1)
+          return 0;
+        for (i = 0; i <= n; i++)
+          mem[--a0] = (u8)d3;
+      } else {
+        mem[--a0] = (u8)d1;
+        d1 = TRI_NEXT();
+      }
+      if (a1 < -1)
+        return 0;
+    }
+  }
+#undef TRI_NEXT
+  return len0;
+}
+
+static size_t
+trilogy_unpack(const u8 *f, size_t size, u8 *out)
+{
+  size_t from = 0, n;
+  long j;
+  while ((j = find_sig(f, size, &trilogy_sig, &from)) >= 0)
+    if ((n = trilogy_data(f, size, j + 0x14c, j + 0x570, out)) != 0)
       return n;
   return 0;
 }
@@ -475,6 +1062,10 @@ qtx_unpack(const u8 *f, size_t size, u8 *out)
 size_t
 amiga_unpack(const u8 *src, size_t size, u8 *out)
 {
-  size_t n = rnc1_unpack(src, size, out);
-  return n ? n : qtx_unpack(src, size, out);
+  size_t n;
+  if ((n = rnc1_unpack(src, size, out)) || (n = qtx_unpack(src, size, out)) ||
+      (n = ocl_unpack(src, size, out)) || (n = tbc_unpack(src, size, out)) ||
+      (n = tetragon_unpack(src, size, out)) || (n = trilogy_unpack(src, size, out)))
+    return n;
+  return bytekiller_scan(src, size, out);
 }
