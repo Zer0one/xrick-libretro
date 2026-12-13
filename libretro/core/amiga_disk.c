@@ -29,11 +29,15 @@
 #include <string.h>
 
 #include "amiga_disk.h"
+#include "amiga_unpack.h"
 #include "amiga_variants.h"
 #include "data_amiga_manifest.h"
 
+#ifndef XRICK_AMIGA_TYPES
+#define XRICK_AMIGA_TYPES
 typedef unsigned char u8;
 typedef unsigned int u32;
+#endif
 
 typedef char amiga_disk_size_check[AMIGA_DISK_SOUND_SIZE == XRICK_DATA_AMIGA_SIZE ? 1 : -1];
 
@@ -98,65 +102,86 @@ amiga_disk_decode(const u8 *adf, u8 *out)
     memset(out + o, 0, AMIGA_DISK_SOUND_SIZE - o);
 }
 
-/* ---- the MicroStyle re-releases (amiga_variants.h) ---- */
+/* ---- the other releases and cracks (amiga_variants.h) ---- */
 
-typedef struct { u32 sound, adf, len; } seg_t;
-typedef struct { u32 sound, len; const char *bytes; } fix_t;
+typedef struct { u8 v; u32 sound, adf, len; } run_t;
+typedef struct { u8 v; u32 sound, len; const char *bytes; } fix_t;
 
-#define SEG(s, a, n) { s, a, n },
-#define FIX(s, n, b) { s, n, b },
-static const seg_t variant0_segs[] = { AMIGA_VARIANT0_SEGMENTS(SEG) };
-/* each fix table ends with a placeholder, as one may be empty */
-static const fix_t variant0_fixes[] = { AMIGA_VARIANT0_FIXES(FIX) { 0, 0, NULL } };
-static const seg_t variant1_segs[] = { AMIGA_VARIANT1_SEGMENTS(SEG) };
-static const fix_t variant1_fixes[] = { AMIGA_VARIANT1_FIXES(FIX) { 0, 0, NULL } };
-typedef char amiga_variants_check[AMIGA_VARIANTS == 2 ? 1 : -1];
-#undef SEG
+#define RUN(v, s, a, n) { v, s, a, n },
+#define FIX(v, s, n, b) { v, s, n, b },
+static const run_t variant_runs[] = { AMIGA_VARIANT_RUNS(RUN) };
+/* a placeholder ends the fixes, as there may be none */
+static const fix_t variant_fixes[] = { AMIGA_VARIANT_FIXES(FIX) { 0xff, 0, 0, NULL } };
+#undef RUN
 #undef FIX
-
-static const struct {
-  const seg_t *segs; size_t nsegs;
-  const fix_t *fixes; size_t nfixes;
-} variants[AMIGA_VARIANTS] = {
-  { variant0_segs, sizeof variant0_segs / sizeof variant0_segs[0],
-    variant0_fixes, sizeof variant0_fixes / sizeof variant0_fixes[0] - 1 },
-  { variant1_segs, sizeof variant1_segs / sizeof variant1_segs[0],
-    variant1_fixes, sizeof variant1_fixes / sizeof variant1_fixes[0] - 1 },
-};
+#define SRC(v, s) s,
+static const u8 variant_source[AMIGA_VARIANTS] = { AMIGA_VARIANT_SOURCES(SRC) };
+#undef SRC
+#define NRUNS  (sizeof variant_runs / sizeof variant_runs[0])
+#define NFIXES (sizeof variant_fixes / sizeof variant_fixes[0] - 1)
 
 /* the samples' end, zeros in the original program */
 #define NONZERO ((DRV_END - DRV_BASE) + (ENC_END - AT(SMP_BASE)))
 
-void
-amiga_disk_from_variant(const u8 *adf, unsigned k, u8 *out)
+/* layout k from src (srclen bytes: the ADF, or an unpacked file) */
+static void
+from_variant(const u8 *src, size_t srclen, unsigned k, u8 *out)
 {
   size_t i;
   memset(out, 0, AMIGA_DISK_SOUND_SIZE);
-  for (i = 0; i < variants[k].nsegs; i++) {
-    const seg_t *g = &variants[k].segs[i];
-    if (g->sound + g->len <= NONZERO && g->adf + g->len <= AMIGA_DISK_ADF_SIZE)
-      memcpy(out + g->sound, adf + g->adf, g->len);
+  for (i = 0; i < NRUNS; i++) {
+    const run_t *g = &variant_runs[i];
+    if (g->v == k && g->sound + g->len <= NONZERO && g->adf + g->len <= srclen)
+      memcpy(out + g->sound, src + g->adf, g->len);
   }
-  for (i = 0; i < variants[k].nfixes; i++) {
-    const fix_t *f = &variants[k].fixes[i];
-    if (f->sound + f->len <= NONZERO)
+  for (i = 0; i < NFIXES; i++) {
+    const fix_t *f = &variant_fixes[i];
+    if (f->v == k && f->sound + f->len <= NONZERO)
       memcpy(out + f->sound, f->bytes, f->len);
   }
+}
+
+void
+amiga_disk_from_variant(const u8 *src, size_t srclen, unsigned k, u8 *out)
+{
+  from_variant(src, srclen, k, out);
+}
+
+/* try the layouts of the given source on src */
+static int
+try_variants(const u8 *src, size_t srclen, unsigned source, u8 *out)
+{
+  unsigned k;
+  for (k = 0; k < AMIGA_VARIANTS; k++)
+    if (variant_source[k] == source) {
+      from_variant(src, srclen, k, out);
+      if (crc32_of(out, AMIGA_DISK_SOUND_SIZE) == XRICK_DATA_AMIGA_CRC)
+        return 1;
+    }
+  return 0;
+}
+
+/* the packed files: a file and its unpacked program */
+static u8 file_buf[AMIGA_UNPACK_FILE_MAX];
+static u8 unpacked[AMIGA_UNPACK_OUT_MAX];
+
+static int
+try_file(const u8 *data, size_t size, void *out)
+{
+  size_t n = amiga_unpack(data, size, unpacked);
+  return n && try_variants(unpacked, n, 1, (u8 *)out);
 }
 
 int
 amiga_disk_extract(const void *buf, size_t len, u8 *out)
 {
-  unsigned k;
   if (!buf || len != AMIGA_DISK_ADF_SIZE)
     return AMIGA_DISK_NONE;
   amiga_disk_decode((const u8 *)buf, out);
   if (crc32_of(out, AMIGA_DISK_SOUND_SIZE) == XRICK_DATA_AMIGA_CRC)
     return AMIGA_DISK_ORIGINAL;
-  for (k = 0; k < AMIGA_VARIANTS; k++) {
-    amiga_disk_from_variant((const u8 *)buf, k, out);
-    if (crc32_of(out, AMIGA_DISK_SOUND_SIZE) == XRICK_DATA_AMIGA_CRC)
-      return AMIGA_DISK_VARIANT;
-  }
+  if (try_variants((const u8 *)buf, len, 0, out) ||
+      amiga_ofs_each_file((const u8 *)buf, file_buf, try_file, out))
+    return AMIGA_DISK_VARIANT;
   return AMIGA_DISK_NONE;
 }

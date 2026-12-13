@@ -182,7 +182,7 @@ static int disk_from_image(const unsigned char *buf, size_t len)
          disk_format = "ADF";
          return DISK_AMIGA;
       case AMIGA_DISK_VARIANT:
-         disk_format = "ADF (MicroStyle re-release)";
+         disk_format = "ADF (another release or a crack)";
          return DISK_AMIGA;
    }
    if (st_disk_extract(buf, len, disk_sound, &disk_format))

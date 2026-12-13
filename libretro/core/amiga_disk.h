@@ -25,7 +25,7 @@
 /* what amiga_disk_extract() found */
 #define AMIGA_DISK_NONE     0
 #define AMIGA_DISK_ORIGINAL 1   /* the original release */
-#define AMIGA_DISK_VARIANT  2   /* a MicroStyle re-release (amiga_variants.h) */
+#define AMIGA_DISK_VARIANT  2   /* another release or a crack (amiga_variants.h) */
 
 /*
  * Rebuild amiga_sound.bin from the ADF in buf into out
@@ -34,8 +34,10 @@
  */
 int amiga_disk_extract(const void *buf, size_t len, unsigned char *out);
 
-/* For tests: variant k's layout alone (amiga_variants.h), with no CRC check. */
-void amiga_disk_from_variant(const unsigned char *adf, unsigned k, unsigned char *out);
+/* For tests: layout k alone (amiga_variants.h) on src (the ADF or an
+   unpacked file, srclen bytes), with no CRC check. */
+void amiga_disk_from_variant(const unsigned char *src, size_t srclen, unsigned k,
+                             unsigned char *out);
 
 /* For tests: the decoding alone, with no CRC check (len: AMIGA_DISK_ADF_SIZE). */
 void amiga_disk_decode(const unsigned char *adf, unsigned char *out);

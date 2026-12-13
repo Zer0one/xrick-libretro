@@ -54,8 +54,11 @@
 - [x] Amiga: the MicroStyle re-releases (No-Intro "Level Select" and
       "Unlimited Lives"), their changed bytes restored (`amiga_variants.h`),
       as xrick2-libretro.
-- [ ] Optional: the Amiga Kixx re-release (its program is stored
-      differently; analysis first).
+- [x] Amiga: the Kixx re-release (RNC-packed file) and the TOSEC cracks by
+      Band, Flashtro and Quartex (QTX cruncher), `amiga_unpack.c`.
+- [ ] Optional, Andrea to decide: the other packed TOSEC cracks, one
+      unpacker each (OCL x4; AFL-Genesis x2; the QTX ones repacked by Top
+      Swap, Setrox, Trilogy).
 - [ ] Optional: tools/extract_amiga_sound.py could read the ADF instead of a
       PUAE capture, with the same decoding.
 

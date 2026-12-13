@@ -14,12 +14,15 @@
  *      disk's driver is accepted;
  *   3. an image of another size is refused (an IPF too: amiga_disk.c reads
  *      only ADFs; ipf.c turns an IPF into one first);
- *   4. for each MicroStyle re-release (amiga_variants.h), a synthetic sound
- *      placed at its runs comes back with its changed bytes restored and
- *      zeros beyond the samples' data; with the CRC check it is refused.
+ *   4. for each other release or crack (amiga_variants.h), a synthetic
+ *      sound placed at its runs comes back with its changed bytes restored
+ *      and zeros where no run lies; with the CRC check it is refused;
+ *   5. the unpackers (amiga_unpack.c) refuse damaged RNC files and random
+ *      data without reading out of bounds (run it under ASan), and the
+ *      AmigaDOS reader survives a disk of random blocks.
  *
- * With ADF... (images of the original disk or of the MicroStyle re-releases; not in CI)
- * each must be accepted.
+ * With ADF... (images of the original disk or of the other releases and
+ * cracks; not in CI) each must be accepted.
  */
 
 #include <stdio.h>
@@ -27,6 +30,7 @@
 #include <string.h>
 
 #include "../libretro/core/amiga_disk.c"
+#include "../libretro/core/amiga_unpack.c"
 
 static int failures;
 
@@ -86,16 +90,21 @@ main(int argc, char **argv)
       size_t g;
       for (k = 0; k < AMIGA_DISK_ADF_SIZE; k++)
         adf[k] = rnd();
-      for (k = 0; k < sizeof expected; k++)
-        expected[k] = k < NONZERO ? rnd() : 0;
-      for (g = 0; g < variants[c].nsegs; g++)
-        memcpy(adf + variants[c].segs[g].adf, expected + variants[c].segs[g].sound, variants[c].segs[g].len);
-      for (g = 0; g < variants[c].nfixes; g++) {
-        /* the ADF keeps the synthetic byte there, as a variant keeps its own */
-        const fix_t *f = &variants[c].fixes[g];
-        memcpy(expected + f->sound, f->bytes, f->len);
+      /* zeros where no run lies (the core writes them), the random source's
+         bytes in the runs (runs may share source bytes: a crack's copy) */
+      memset(expected, 0, sizeof expected);
+      for (g = 0; g < NRUNS; g++) {
+        const run_t *r = &variant_runs[g];
+        if (r->v == c)
+          memcpy(expected + r->sound, adf + r->adf, r->len);
       }
-      amiga_disk_from_variant(adf, c, out);
+      for (g = 0; g < NFIXES; g++) {
+        /* the ADF keeps the synthetic byte there, as a variant keeps its own */
+        const fix_t *f = &variant_fixes[g];
+        if (f->v == c)
+          memcpy(expected + f->sound, f->bytes, f->len);
+      }
+      amiga_disk_from_variant(adf, AMIGA_DISK_ADF_SIZE, c, out);
       if (memcmp(out, expected, sizeof out))
         ok = 0;
       if (amiga_disk_extract(adf, AMIGA_DISK_ADF_SIZE, out) != AMIGA_DISK_NONE)
@@ -103,6 +112,49 @@ main(int argc, char **argv)
     }
     CHECK(ok, "each variant's runs are gathered and its changed bytes restored");
     CHECK(refused, "the CRC check refuses those synthetic variants");
+  }
+
+  {
+    /* damaged packed files: random streams behind valid-looking headers */
+    static u8 file[0x20000];
+    static u8 big[AMIGA_UNPACK_OUT_MAX];
+    int t, none = 1;
+    for (t = 0; t < 300; t++) {
+      size_t n = 64 + (size_t)(rnd() * 512u) % (sizeof file - 64);
+      for (k = 0; k < n; k++)
+        file[k] = rnd();
+      if (t & 1) {
+        memcpy(file, "RNC\1", 4);
+        put_be32(file + 4, 0x30000u);
+        put_be32(file + 8, (u32)n - 18);
+        {
+          unsigned c = crc16(file + 18, n - 18);    /* a valid packed CRC */
+          file[14] = (u8)(c >> 8);
+          file[15] = (u8)c;
+        }
+      }
+      if (amiga_unpack(file, n, big))
+        none = 0;
+    }
+    CHECK(none, "damaged RNC files and random data are refused");
+    /* random blocks whose links point inside the disk: directories, files,
+       hash chains and data blocks that loop or end anywhere */
+    for (k = 0; k < AMIGA_DISK_ADF_SIZE; k++)
+      adf[k] = rnd();
+    memcpy(adf, "DOS", 3);
+    for (k = 0; k < 1760; k++) {
+      u8 *b = adf + k * 512;
+      size_t i;
+      for (i = 6; i < 78; i++)
+        put_be32(b + i * 4, (rnd() & 3) ? 0 : (u32)(rnd() << 8 | rnd()) % 1760u);
+      put_be32(b + 3 * 4, (u32)rnd() * 3u);
+      put_be32(b + 4 * 4, (u32)(rnd() << 8 | rnd()) % 1760u);
+      put_be32(b + 81 * 4, (u32)(rnd() << 8 | rnd()) * 4u);
+      put_be32(b + 124 * 4, (rnd() & 1) ? 0 : (u32)(rnd() << 8 | rnd()) % 1760u);
+      put_be32(b + 508, (rnd() & 1) ? 2u : 0xfffffffdu);
+    }
+    CHECK(!amiga_disk_extract(adf, AMIGA_DISK_ADF_SIZE, out),
+          "a disk of random AmigaDOS blocks is refused");
   }
 
   for (k = 1; k < (size_t)argc; k++) {
@@ -114,7 +166,7 @@ main(int argc, char **argv)
       fclose(f);
     kind = amiga_disk_extract(adf, n, out);
     snprintf(what, sizeof what, "%s is accepted (%s)", argv[k],
-             kind == AMIGA_DISK_ORIGINAL ? "original" : kind == AMIGA_DISK_VARIANT ? "MicroStyle re-release" : "refused");
+             kind == AMIGA_DISK_ORIGINAL ? "original" : kind == AMIGA_DISK_VARIANT ? "another release or a crack" : "refused");
     CHECK(kind != AMIGA_DISK_NONE, what);
   }
 
