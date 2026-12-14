@@ -33,14 +33,14 @@ An image of an original disk of *Rick Dangerous* can be loaded as content, as
 it is or in a zip, instead of the packages:
 
 - the Atari ST disk (Firebird): a raw `.st`, an MSA, a Pasti `.stx`, or an
-  HxC Floppy Emulator `.hfe` (v1) or `.mfm`. The
+  HxC Floppy Emulator `.hfe` (v1 or v3) or `.mfm`. The
   core plays the Atari ST version with that disk's own sound driver;
 - the Amiga disk: the original release (No-Intro "Rick Dangerous
   (Europe)"), the MicroStyle re-releases (No-Intro "(Level Select) (Alt)" and
   "(Unlimited Lives) (Alt 2)"), the Kixx re-release (disk 1), and all the
   TOSEC cracks (Band, Flashtro, Quartex and its re-packs by Top Swap, Setrox
   and Trilogy, OCL, AFL-Genesis); an ADF, the IPF itself, or an HxC
-  `.hfe` (v1) or `.mfm` (the format of MAME's software lists).
+  `.hfe` (v1 or v3) or `.mfm` (the format of MAME's software lists).
   The core plays the Amiga version with that disk's own driver, after
   unpacking it where the disk packs it (Kixx and most cracks) and restoring the few
   bytes some of them change in it. The game itself stays the original: level
@@ -48,7 +48,7 @@ it is or in a zip, instead of the packages:
   uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
   Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE;
 - the MS-DOS disk (Microplay, 1989): a raw 360K or 720K image (`.img`,
-  `.ima`), a Teledisk `.td0` or an HxC `.hfe` (v1) or `.mfm`, of either build (r890807, or r890804, whose
+  `.ima`), a Teledisk `.td0` or an HxC `.hfe` (v1 or v3) or `.mfm`, of either build (r890807, or r890804, whose
   only difference is a copyright string). The core plays the MS-DOS version
   (below) with that disk's own programs, for the card chosen in MS-DOS
   Graphics (CGA if the disk has no Tandy program); `data.zip` is not used.

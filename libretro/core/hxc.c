@@ -5,7 +5,12 @@
  * (a 16-bit block offset and a 16-bit byte length per cylinder, both sides
  * together), and each cylinder's data in 512-byte blocks, the first 256
  * bytes of a block side 0 and the next 256 side 1, bits least significant
- * first. HFE v3 ("HXCHFEV3") adds opcodes in the stream and is not read.
+ * first; both sides have the same length (half the cylinder's), as MAME
+ * reads them. HFE v3 ("HXCHFEV3") is laid out the same, its stream (taken
+ * most significant bit first) holding opcodes besides MFM bytes: $f0 NOP,
+ * $f1 INDEX, $f2 BITRATE (and its value) add no bits, $f3 SKIPBITS n then a
+ * byte of which the last 8 - n bits are taken, $f4 RAND gives 8 bits, read
+ * as zeros. No MFM byte has two adjacent 1 bits, so none is taken for one.
  *
  * HxC MFM ("HXCMFM", the format of MAME's floppy software lists): a header
  * and a list of tracks (number, side, byte size, byte offset), each the MFM
@@ -32,6 +37,7 @@ typedef struct {
    const uint8_t *buf;
    size_t len;
    int hfe;            /* else HxC MFM */
+   int v3;             /* HFE v3: opcodes in the stream */
    int reverse;        /* hand the bits over in the other order */
    uint8_t *track;     /* the current track, as the decoders take it */
    size_t track_size;
@@ -78,6 +84,47 @@ track_buffer(hxc_t *h, size_t n)
    return h->track;
 }
 
+/* HFE v3: the stream's n bytes (most significant bit first) without its
+ * opcodes, packed again into t; returns the bytes written */
+static size_t
+hfe_v3_bits(uint8_t *t, size_t n)
+{
+   size_t i, bits = 0;
+   uint8_t *in = (uint8_t *)malloc(n ? n : 1);
+   if (!in)
+      return 0;
+   memcpy(in, t, n);
+   memset(t, 0, n);
+#define PUT(bit) do { if (bit) t[bits >> 3] |= (uint8_t)(0x80u >> (bits & 7)); bits++; } while (0)
+   for (i = 0; i < n; i++) {
+      unsigned b = in[i], k, skip = 0;
+      switch (b) {
+      case 0xf0: case 0xf1:                  /* NOP, INDEX */
+         continue;
+      case 0xf2:                             /* BITRATE and its value */
+         i++;
+         continue;
+      case 0xf3:                             /* SKIPBITS n, then the byte */
+         if (i + 2 >= n)
+            goto done;
+         skip = in[++i] & 7u;
+         b = in[++i];
+         break;
+      case 0xf4:                             /* RAND: zeros */
+         b = 0;
+         break;
+      default:
+         break;
+      }
+      for (k = skip; k < 8; k++)
+         PUT((b >> (7 - k)) & 1u);
+   }
+done:
+#undef PUT
+   free(in);
+   return (bits + 7) / 8;
+}
+
 /* HFE: side head of cylinder cyl, out of its interleaved blocks */
 static int
 hfe_track(hxc_t *h, unsigned cyl, unsigned head, const uint8_t **mfm, unsigned *len)
@@ -101,6 +148,19 @@ hfe_track(hxc_t *h, unsigned cyl, unsigned head, const uint8_t **mfm, unsigned *
       for (k = 0; k < part; k++)
          t[n + k] = h->reverse ? src[k] : reverse8(src[k]);   /* HFE: LSB first */
       n += part;
+   }
+   if (h->v3) {
+      uint8_t *msb = t;
+      size_t k;
+      if (h->reverse)                        /* opcodes are MSB first */
+         for (k = 0; k < half; k++)
+            msb[k] = reverse8(msb[k]);
+      half = hfe_v3_bits(t, half);
+      if (h->reverse)
+         for (k = 0; k < half; k++)
+            t[k] = reverse8(t[k]);
+      if (!half)
+         return 0;
    }
    *mfm = t;
    *len = (unsigned)half;
@@ -157,10 +217,7 @@ hxc_to_image(const void *buf, size_t len, size_t *out_len, char *msg, size_t msg
    h.buf = (const uint8_t *)buf;
    h.len = len;
    h.hfe = !memcmp(buf, "HXC", 3) && memcmp(buf, MFM_SIG, 6) != 0;
-   if (!memcmp(buf, HFE_V3_SIG, 8)) {
-      say(msg, msg_len, "HFE v3 images are not supported: convert to HFE v1");
-      return NULL;
-   }
+   h.v3 = !memcmp(buf, HFE_V3_SIG, 8);
    name = h.hfe ? "HFE image: no Amiga or IBM-format sectors could be read"
                 : "HxC MFM image: no Amiga or IBM-format sectors could be read";
    for (h.reverse = 0; !img && h.reverse < 2; h.reverse++)

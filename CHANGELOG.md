@@ -8,14 +8,16 @@ libretro/xrick-libretro at fcfde36.
 ### Added
 
 - HxC Floppy Emulator disk images as content, for the Atari ST, Amiga and
-  MS-DOS disks: HFE v1 (`.hfe`) and HxC MFM (`.mfm`, the format of MAME's
+  MS-DOS disks: HFE v1 and v3 (`.hfe`) and HxC MFM (`.mfm`, the format of MAME's
   software lists), alone or in a zip (`libretro/core/hxc.c`). Their MFM
   tracks go through the same decoders as an IPF's (AmigaDOS sectors, or IBM
   sectors for the Atari ST and MS-DOS), then through the usual disk checks.
   The IBM layout (sectors per track) is now the one most tracks have, so a
   protection track with more sectors no longer changes it, for an IPF too.
-  Checked with the Firebird HFE dump; `tests/hxc_test.c` round-trips
-  synthetic MS-DOS, Atari ST and Amiga disks through both formats.
+  In an HFE v3 the stream's opcodes are followed (NOP, INDEX, BITRATE,
+  SKIPBITS; RAND read as zeros). Checked with the Firebird HFE dump;
+  `tests/hxc_test.c` round-trips synthetic MS-DOS, Atari ST and Amiga disks
+  through HFE v1, HFE v3 and HxC MFM.
 - The MS-DOS version (Game Version = MS-DOS, with `system/xrick/data.pc.zip`):
   the MS-DOS release's own programs for CGA, EGA and the Tandy 1000,
   translated into C (`tools/make_pc_engine.py`, `libretro/pc/`), on a model of

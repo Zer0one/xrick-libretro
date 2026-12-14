@@ -5,14 +5,15 @@
  *   hxc_test
  *
  * Synthetic disks are written as MFM tracks (IBM format, as the Atari ST and
- * MS-DOS write them, and AmigaDOS), packed as HFE v1 and as HxC MFM, read
- * back and compared byte for byte with the image they were made from:
+ * MS-DOS write them, and AmigaDOS), packed as HFE v1, as HFE v3 (with each
+ * opcode in the stream) and as HxC MFM, read back and compared byte for
+ * byte with the image they were made from:
  *
  *   1. a 720K and a 360K MS-DOS image (9 sectors per track);
  *   2. an Atari ST image of 10 sectors per track, one track with an 11th
  *      sector (as a protection track might): the layout stays 10;
  *   3. an ADF;
- *   4. damaged files: refused, no crash.
+ *   4. damaged files (HFE v1 and v3, HxC MFM): refused, no crash.
  */
 
 #include <stdio.h>
@@ -275,6 +276,73 @@ pack_hfe(disk_t *d, size_t *len)
    return f;
 }
 
+/*
+ * HFE v3: as v1, the stream holding opcodes. Each side starts with NOP,
+ * INDEX and BITRATE, a gap byte becomes RAND (read as zeros: in the gap, the
+ * sectors stay intact), and the track is split by SKIPBITS 3 at byte 40:
+ * from there the bits go 5 bits early, so the track ends with SKIPBITS 5 to
+ * keep its bit length. NOPs pad the side to the cylinder's length.
+ */
+static size_t
+v3_side(const uint8_t *t, uint8_t *out)
+{
+   size_t o = 0, i;
+   uint32_t bit, bits = TRACK_BYTES * 8u;
+   out[o++] = 0xf0;                         /* NOP */
+   out[o++] = 0xf1;                         /* INDEX */
+   out[o++] = 0xf2;                         /* BITRATE */
+   out[o++] = 0x72;
+   for (i = 0; i < 40; i++)
+      out[o++] = i == 20 ? 0xf4 : t[i];     /* RAND in the first gap */
+   out[o++] = 0xf3;                         /* SKIPBITS 3: 5 bits */
+   out[o++] = 3;
+   out[o++] = t[40] >> 3;
+   for (bit = 40 * 8 + 5; bit + 8 <= bits; bit += 8) {
+      unsigned v = 0, k;
+      for (k = 0; k < 8; k++)
+         v = (v << 1) | ((t[(bit + k) >> 3] >> (7 - ((bit + k) & 7))) & 1u);
+      out[o++] = (uint8_t)v;
+   }
+   out[o++] = 0xf3;                         /* SKIPBITS 5: the last 3 bits */
+   out[o++] = 5;
+   out[o++] = t[TRACK_BYTES - 1] & 7u;
+   return o;
+}
+
+static uint8_t *
+pack_hfe_v3(disk_t *d, size_t *len)
+{
+   size_t side = TRACK_BYTES + 16, blocks = (side + 255) / 256, per_cyl = blocks * 512, i, n;
+   uint8_t *f, *buf = (uint8_t *)malloc(side);
+   unsigned c, h;
+   *len = 1024 + (size_t)d->cyls * per_cyl;
+   f = (uint8_t *)calloc(1, *len);
+   memset(f, 0xff, 1024);
+   memcpy(f, "HXCHFEV3", 8);
+   f[8] = 0;
+   f[9] = (uint8_t)d->cyls;
+   f[10] = (uint8_t)d->heads;
+   f[11] = 0;
+   put16(f + 12, 250);
+   put16(f + 14, 0);
+   f[16] = 7;
+   f[17] = 1;
+   put16(f + 18, 1);
+   for (c = 0; c < d->cyls; c++) {
+      put16(f + 512 + 4 * c, (unsigned)(2 + c * blocks));
+      put16(f + 512 + 4 * c + 2, (unsigned)(2 * side));
+      for (h = 0; h < d->heads; h++) {
+         n = v3_side(track_of(d, c, h), buf);
+         while (n < side)
+            buf[n++] = 0xf0;                /* NOP */
+         for (i = 0; i < side; i++)
+            f[1024 + c * per_cyl + (i / 256) * 512 + (h ? 256 : 0) + i % 256] = rev8(buf[i]);
+      }
+   }
+   free(buf);
+   return f;
+}
+
 /* HxC MFM: header, track list, tracks */
 static uint8_t *
 pack_mfm(disk_t *d, size_t *len)
@@ -308,12 +376,12 @@ round_trip(disk_t *d, const uint8_t *img, size_t img_len, const char *name)
 {
    char what[160], msg[160];
    int k;
-   for (k = 0; k < 2; k++) {
+   static const char *const fmt[] = { "HFE", "HFE v3", "HxC MFM" };
+   for (k = 0; k < 3; k++) {
       size_t len, out_len = 0;
-      uint8_t *f = k ? pack_mfm(d, &len) : pack_hfe(d, &len);
+      uint8_t *f = k == 2 ? pack_mfm(d, &len) : k ? pack_hfe_v3(d, &len) : pack_hfe(d, &len);
       unsigned char *out = hxc_to_image(f, len, &out_len, msg, sizeof msg);
-      snprintf(what, sizeof what, "%s as %s: %zu bytes, the same image", name, k ? "HxC MFM" : "HFE",
-               out_len);
+      snprintf(what, sizeof what, "%s as %s: %zu bytes, the same image", name, fmt[k], out_len);
       check(hxc_is_hxc(f, len) && out && out_len == img_len && !memcmp(out, img, img_len), what);
       free(out);
       free(f);
@@ -365,10 +433,6 @@ main(void)
       out = hxc_to_image(f, 4096, &out_len, msg, sizeof msg);
       check(!out, "HFE cut after its first cylinder: refused");
       free(out);
-      memcpy(f, "HXCHFEV3", 8);
-      out = hxc_to_image(f, len, &out_len, msg, sizeof msg);
-      check(!out && strstr(msg, "v3") != NULL, "HFE v3: refused with its own message");
-      free(out);
       memset(f + 512, 0xff, 512);
       memcpy(f, "HXCPICFE", 8);
       out = hxc_to_image(f, len, &out_len, msg, sizeof msg);
@@ -379,6 +443,15 @@ main(void)
       put32(f + 15, 0x7fffffffu);
       out = hxc_to_image(f, len, &out_len, msg, sizeof msg);
       check(!out, "HxC MFM whose track list points outside the file: refused");
+      free(out);
+      free(f);
+      f = pack_hfe_v3(&d, &len);
+      out = hxc_to_image(f, 4096, &out_len, msg, sizeof msg);
+      check(!out, "HFE v3 cut after its first cylinder: refused");
+      free(out);
+      memset(f + 1024, 0xcf, len - 1024);   /* all SKIPBITS (bit-reversed $f3) */
+      out = hxc_to_image(f, len, &out_len, msg, sizeof msg);
+      check(!out, "HFE v3 of nothing but opcodes: refused");
       free(out);
       free(f);
    }

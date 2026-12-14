@@ -1,5 +1,5 @@
 /*
- * xrick-libretro: HxC Floppy Emulator images, HFE (v1, "HXCPICFE") and the
+ * xrick-libretro: HxC Floppy Emulator images, HFE (v1 "HXCPICFE", v3 "HXCHFEV3") and the
  * MFM format MAME's software lists use ("HXCMFM"). Both hold each track as
  * its MFM bit stream; the tracks go through ipf_image_from_tracks() (ipf.h),
  * which decodes the Amiga sectors into an ADF, or else the IBM-format
