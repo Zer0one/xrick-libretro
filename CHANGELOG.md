@@ -134,6 +134,10 @@ libretro/xrick-libretro at fcfde36.
   out-of-range sound byte.
 - The core is linked with the C++ compiler (`Makefile.libretro`, Android:
   `jni/Android.mk`), for AtariAudio.
+- CI runs only for a release tag (`v*`) or when started by hand
+  (workflow_dispatch), no longer on every push or pull request (Andrea,
+  2026-12-14, as in xrick2-libretro: Andrea says when to release).
+  Platforms, checks and tests are unchanged.
 - The first Amiga version, with sounds pre-rendered to WAV files (11 MB),
   was replaced by the driver itself (86 KB package) before any release.
 

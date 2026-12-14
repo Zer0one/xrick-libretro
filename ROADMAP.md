@@ -94,3 +94,8 @@
 - [x] D-Pad Up Jumps, ported from xrick2-libretro; enabled by default, as in
       the reference.
 - [ ] Windows CI: move from MSYS2 MINGW64 (deprecated) to UCRT64.
+- [x] CI only for a release tag (`v*` on `master`) or by hand, no longer on
+      every push or pull request (Andrea, 2026-12-14, as in
+      xrick2-libretro: Andrea says when to release).
+- [ ] Publication: GitHub releases and Libretro buildbot submission need
+      Andrea's explicit authorization, each time.

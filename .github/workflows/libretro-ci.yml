@@ -8,14 +8,13 @@
 
 name: Libretro Core CI
 
-# Every platform builds on every push and pull request, as in xrick2-libretro
-# (Andrea, 2026-12-08): Linux x86_64 and arm64, macOS arm64 (macos-15) and
-# x86_64, Windows x86_64 (MSYS2).
+# Runs only for a release tag (v*) or when started by hand, as in
+# xrick2-libretro (decided by Andrea, 2026-12-14: no build on every push;
+# Andrea says when to release). Every platform builds: Linux x86_64 and
+# arm64, macOS arm64 (macos-15) and x86_64, Windows x86_64 (MSYS2).
 on:
   push:
-    branches: [master]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
