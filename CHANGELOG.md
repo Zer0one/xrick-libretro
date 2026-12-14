@@ -7,6 +7,15 @@ libretro/xrick-libretro at fcfde36.
 
 ### Added
 
+- HxC Floppy Emulator disk images as content, for the Atari ST, Amiga and
+  MS-DOS disks: HFE v1 (`.hfe`) and HxC MFM (`.mfm`, the format of MAME's
+  software lists), alone or in a zip (`libretro/core/hxc.c`). Their MFM
+  tracks go through the same decoders as an IPF's (AmigaDOS sectors, or IBM
+  sectors for the Atari ST and MS-DOS), then through the usual disk checks.
+  The IBM layout (sectors per track) is now the one most tracks have, so a
+  protection track with more sectors no longer changes it, for an IPF too.
+  Checked with the Firebird HFE dump; `tests/hxc_test.c` round-trips
+  synthetic MS-DOS, Atari ST and Amiga disks through both formats.
 - The MS-DOS version (Game Version = MS-DOS, with `system/xrick/data.pc.zip`):
   the MS-DOS release's own programs for CGA, EGA and the Tandy 1000,
   translated into C (`tools/make_pc_engine.py`, `libretro/pc/`), on a model of
@@ -172,10 +181,10 @@ libretro/xrick-libretro at fcfde36.
 
 ### Fixed
 
-- A flux or HxC disk image (`.scp`, `.hfe`, `.mfm`, KryoFlux `.raw`,
-  `.hxcstream`), or a zip whose only disk images are such, is refused with a
-  message naming the formats the core reads; it started the Atari ST version
-  from `data.zip` as if it were not a disk.
+- A flux disk image (SuperCard Pro `.scp`, KryoFlux `.raw`, `.hxcstream`),
+  or a zip whose only disk images are such, is refused with a message naming
+  the formats the core reads; it started the Atari ST version from
+  `data.zip` as if it were not a disk.
 - Amiga version: Paula now latches a channel's next block (and requests its
   interrupt) when it fetches the block's last word, as the chip does, instead
   of a sample after the block ends. The dynamite fuse, a one-shot sample a

@@ -565,8 +565,8 @@ endif
 # Two more runs set the control options away from their defaults. The
 # first run replays its GAME OVER save slower than real time (XRICK_TEST_SLOW),
 # past the screen's timeout: the core's clock counts frames.
-# The disk readers (tests/st_disk_test.c, tests/amiga_disk_test.c) run
-# first, on synthetic images. XRICK_TEST_DISK=<image of the original Atari ST
+# The disk readers (tests/st_disk_test.c, tests/amiga_disk_test.c,
+# tests/hxc_test.c) run first, on synthetic images. XRICK_TEST_DISK=<image of the original Atari ST
 # disk> and XRICK_TEST_ADF=<ADF of the original Amiga disk> (not in CI) add a
 # check of that image and a run with it as content and an empty system
 # directory; its run digest should be the Atari ST (or Amiga) driver run's.
@@ -578,6 +578,7 @@ endif
 TEST_BIN := build/savestate_test
 DISK_TEST_BIN := build/st_disk_test
 AMIGA_DISK_TEST_BIN := build/amiga_disk_test
+HXC_TEST_BIN := build/hxc_test
 AMIGA_DRV_TEST_BIN := build/amiga_drv_test
 ST_DRV_TEST_BIN := build/st_drv_test
 ST_DRV_TEST_C := tests/st_drv_test.c libretro/core/st_drv.c libretro/core/snd_host.c $(DEPS_DIR)/musashi/m68kcpu.c $(DEPS_DIR)/musashi/m68kops.c $(DEPS_DIR)/musashi/softfloat/softfloat.c
@@ -599,6 +600,10 @@ $(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libre
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
 
+$(HXC_TEST_BIN): tests/hxc_test.c libretro/core/hxc.c libretro/core/hxc.h libretro/core/ipf.c libretro/core/ipf.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $< libretro/core/hxc.c libretro/core/ipf.c $(if $(or $(findstring osx,$(platform)),$(findstring win,$(platform))),,-ldl)
+
 $(AMIGA_DRV_TEST_BIN): tests/amiga_drv_test.c libretro/core/amiga_drv.c libretro/core/amiga_drv.h libretro/core/paula.c libretro/core/paula.h libretro/core/snd_host.c libretro/core/snd_host.h
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -Wno-unused-variable $(INCFLAGS) -o $@ $< libretro/core/amiga_drv.c libretro/core/paula.c libretro/core/snd_host.c $(DEPS_DIR)/musashi/m68kcpu.c $(DEPS_DIR)/musashi/m68kops.c $(DEPS_DIR)/musashi/softfloat/softfloat.c -lm
@@ -609,7 +614,7 @@ $(ST_DRV_TEST_BIN): $(ST_DRV_TEST_C) $(ST_DRV_TEST_CXX) libretro/core/st_drv.h l
 	for f in $(ST_DRV_TEST_C); do $(CC) -O2 -Wall -Wextra -Wno-unused-variable $(INCFLAGS) -c -o build/st_drv_test_obj/$$(basename $$f).o $$f || exit 1; done
 	$(CXX) -O2 -D__LIBRETRO__ $(INCFLAGS) -o $@ build/st_drv_test_obj/*.o $(ST_DRV_TEST_CXX)
 
-test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN) $(AMIGA_DRV_TEST_BIN) $(ST_DRV_TEST_BIN)
+test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN) $(HXC_TEST_BIN) $(AMIGA_DRV_TEST_BIN) $(ST_DRV_TEST_BIN)
 	@echo "== Amiga sound driver: the port to C against the 68000"
 	$(PYTHON) -c "import zipfile; open('build/amiga_sound.bin', 'wb').write(zipfile.ZipFile('data.amiga.zip').read('amiga_sound.bin'))"
 	$(AMIGA_DRV_TEST_BIN) build/amiga_sound.bin
@@ -620,6 +625,8 @@ test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN) $(AMIGA_DRV_
 	$(DISK_TEST_BIN) $(XRICK_TEST_DISK)
 	@echo "== Amiga disk reader"
 	$(AMIGA_DISK_TEST_BIN) $(XRICK_TEST_ADF)
+	@echo "== HFE and HxC MFM readers"
+	$(HXC_TEST_BIN)
 	@mkdir -p $(TEST_SYSTEM)/xrick $(TEST_SYSTEM_WAV)/xrick build/test_system_empty
 	cp data.zip data.amiga.zip $(TEST_SYSTEM)/xrick/
 	$(PYTHON) tools/make_data_zip.py --without-sound $(TEST_SYSTEM_WAV)/xrick/data.zip

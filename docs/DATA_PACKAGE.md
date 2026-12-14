@@ -249,6 +249,16 @@ the disk: the graphics, maps and palette are compiled into the core. The
 MS-DOS version takes its programs from the MS-DOS disk instead
 (`libretro/core/pc_disk.c`, below).
 
+Any of the three disks can also be an HxC Floppy Emulator image, HFE v1 or
+HxC MFM (MAME's software-list format), read by `libretro/core/hxc.c`: the
+image holds each track's MFM bit stream, which the IPF reader's decoders
+(`libretro/core/ipf.c`) turn into an ADF (AmigaDOS sectors) or a raw image
+(IBM sectors: Atari ST, MS-DOS; the sectors per track are those most tracks
+have). The result is then checked as any image. `tests/hxc_test.c` writes
+synthetic MS-DOS, Atari ST and Amiga disks as MFM tracks in both formats and
+reads them back byte for byte. Flux images (`.scp`, KryoFlux `.raw`,
+`.hxcstream`) are refused.
+
 ### Atari ST
 
 The disk is single-sided, 80 tracks of 10 sectors, protected by Rob

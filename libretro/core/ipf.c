@@ -345,7 +345,10 @@ ipf_image_from_tracks(ipf_track_fn get, void *ctx, size_t *out_len, char *msg, s
 {
   unsigned char *adf, *img = NULL;
   uint8_t *st, *seen;
-  unsigned cyl, head, sectors = 0, st_sectors = 0, spt = 0;
+  unsigned cyl, head, sectors = 0, st_sectors = 0, spt = 0, s;
+  /* how many tracks end at each sector number: the layout is the most
+     common one, so a protection track with more sectors does not change it */
+  unsigned ends[ST_SECTORS + 1] = { 0 };
 
   *out_len = 0;
   adf = (unsigned char *)calloc(1, IPF_ADF_SIZE);
@@ -354,7 +357,7 @@ ipf_image_from_tracks(ipf_track_fn get, void *ctx, size_t *out_len, char *msg, s
   for (cyl = 0; adf && st && seen && cyl < ST_CYLINDERS; cyl++)
     for (head = 0; head < HEADS; head++) {
       const uint8_t *mfm = NULL;
-      unsigned mfm_len = 0, n, top = 0, s;
+      unsigned mfm_len = 0, n, top = 0;
       if (!get(ctx, cyl, head, &mfm, &mfm_len) || !mfm || !mfm_len)
         continue;
       if (cyl < CYLINDERS)
@@ -364,11 +367,13 @@ ipf_image_from_tracks(ipf_track_fn get, void *ctx, size_t *out_len, char *msg, s
       if (!n)
         continue;
       st_sectors += n;
-      if (top > spt)
-        spt = top;
+      ends[top]++;
       for (s = 0; s < top; s++)
         seen[(cyl * HEADS + head) * ST_SECTORS + s] = 1;
     }
+  for (s = 1; s <= ST_SECTORS; s++)
+    if (ends[s] && ends[s] >= ends[spt])
+      spt = s;
   /* an Amiga disk if it has AmigaDOS sectors, else an Atari ST one */
   if (adf && sectors) {
     *out_len = IPF_ADF_SIZE;

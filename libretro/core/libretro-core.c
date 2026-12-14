@@ -21,6 +21,7 @@
 #include "st_disk.h"
 #include "amiga_disk.h"
 #include "ipf.h"
+#include "hxc.h"
 #include "unzip.h"
 #include "data_st_manifest.h"
 #include "data_pc_manifest.h"
@@ -191,14 +192,15 @@ static bool image_extension(const char *path)
    const char *ext = path_get_extension(path);
    return string_is_equal_noncase(ext, "st") || string_is_equal_noncase(ext, "msa") ||
       string_is_equal_noncase(ext, "stx") || string_is_equal_noncase(ext, "adf") ||
-      string_is_equal_noncase(ext, "ipf") || pc_disk_extension(ext);
+      string_is_equal_noncase(ext, "ipf") || string_is_equal_noncase(ext, "hfe") ||
+      string_is_equal_noncase(ext, "mfm") || pc_disk_extension(ext);
 }
 
-/* disk image formats the core does not read (flux dumps, HxC images): such
- * content is refused with a message rather than taken for a data.zip */
+/* disk image formats the core does not read (flux dumps): such content is
+ * refused with a message rather than taken for a data.zip */
 static bool unread_extension(const char *path)
 {
-   static const char *const exts[] = { "scp", "hfe", "mfm", "raw", "hxcstream" };
+   static const char *const exts[] = { "scp", "raw", "hxcstream" };
    const char *ext = path_get_extension(path);
    unsigned i;
    for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++)
@@ -238,11 +240,40 @@ static int disk_from_ipf(const unsigned char *buf, size_t len)
    return kind;
 }
 
+/* an HFE or HxC MFM image (hxc.h): its tracks decoded into an image */
+static int disk_from_hxc(const unsigned char *buf, size_t len)
+{
+   char why[160];
+   unsigned char *img;
+   size_t img_len = 0;
+   int kind = DISK_NONE;
+   bool hfe = memcmp(buf, "HXCMFM", 6) != 0;
+
+   if (!(img = hxc_to_image(buf, len, &img_len, why, sizeof(why))))
+   {
+      show_message(why);
+      disk_message_shown = true;
+      return DISK_NONE;
+   }
+   if (!hxc_is_hxc(img, img_len) && !ipf_is_ipf(img, img_len))
+      kind = disk_from_image(img, img_len);
+   free(img);
+   if (kind == DISK_AMIGA)
+      disk_format = hfe ? "HFE (Amiga)" : "HxC MFM (Amiga)";
+   else if (kind == DISK_ST)
+      disk_format = hfe ? "HFE (Atari ST)" : "HxC MFM (Atari ST)";
+   else if (kind == DISK_PC)
+      disk_format = hfe ? "HFE (MS-DOS)" : "HxC MFM (MS-DOS)";
+   return kind;
+}
+
 /* the image in buf: which disk, its driver in disk_sound */
 static int disk_from_image(const unsigned char *buf, size_t len)
 {
    if (ipf_is_ipf(buf, len))
       return disk_from_ipf(buf, len);
+   if (hxc_is_hxc(buf, len))
+      return disk_from_hxc(buf, len);
    if (!pc_disk.exe[0] && pc_disk_read(buf, len, &pc_disk))
    {
       disk_format = pc_disk.format;
@@ -921,7 +952,7 @@ bool retro_load_game(const struct retro_game_info *info)
       }
       if (unread_extension(info->path) || disk_unread_named)
       {
-         show_message("Disk image format not supported (flux or HxC): use an .st, .msa, .stx, .adf, .ipf, .img, .ima or .td0 image");
+         show_message("Flux disk images are not supported: use an .st, .msa, .stx, .adf, .ipf, .hfe, .mfm, .img, .ima or .td0 image");
          goto error;
       }
    }

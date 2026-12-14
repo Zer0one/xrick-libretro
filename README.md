@@ -32,13 +32,15 @@ which is slower than those WAV recordings (they run about 17% fast).
 An image of an original disk of *Rick Dangerous* can be loaded as content, as
 it is or in a zip, instead of the packages:
 
-- the Atari ST disk (Firebird): a raw `.st`, an MSA or a Pasti `.stx`. The
+- the Atari ST disk (Firebird): a raw `.st`, an MSA, a Pasti `.stx`, or an
+  HxC Floppy Emulator `.hfe` (v1) or `.mfm`. The
   core plays the Atari ST version with that disk's own sound driver;
 - the Amiga disk: the original release (No-Intro "Rick Dangerous
   (Europe)"), the MicroStyle re-releases (No-Intro "(Level Select) (Alt)" and
   "(Unlimited Lives) (Alt 2)"), the Kixx re-release (disk 1), and all the
   TOSEC cracks (Band, Flashtro, Quartex and its re-packs by Top Swap, Setrox
-  and Trilogy, OCL, AFL-Genesis); an ADF, or the IPF itself.
+  and Trilogy, OCL, AFL-Genesis); an ADF, the IPF itself, or an HxC
+  `.hfe` (v1) or `.mfm` (the format of MAME's software lists).
   The core plays the Amiga version with that disk's own driver, after
   unpacking it where the disk packs it (Kixx and most cracks) and restoring the few
   bytes some of them change in it. The game itself stays the original: level
@@ -46,7 +48,7 @@ it is or in a zip, instead of the packages:
   uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
   Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE;
 - the MS-DOS disk (Microplay, 1989): a raw 360K or 720K image (`.img`,
-  `.ima`) or a Teledisk `.td0`, of either build (r890807, or r890804, whose
+  `.ima`), a Teledisk `.td0` or an HxC `.hfe` (v1) or `.mfm`, of either build (r890807, or r890804, whose
   only difference is a copyright string). The core plays the MS-DOS version
   (below) with that disk's own programs, for the card chosen in MS-DOS
   Graphics (CGA if the disk has no Tandy program); `data.zip` is not used.
@@ -57,9 +59,11 @@ of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
 accepted only when the driver it gives matches the package's exactly. An
 image that is refused,
-or a zip holding one, gets a message and does not load. So does a flux or
-HxC image (`.scp`, `.hfe`, `.mfm`, KryoFlux `.raw`, `.hxcstream`), or a zip
-whose only disk images are such, which the core does not read. An MS-DOS disk's
+or a zip holding one, gets a message and does not load. So does a flux image
+(SuperCard Pro `.scp`, KryoFlux `.raw`, `.hxcstream`), or a zip whose only
+disk images are such, which the core does not read. A zip is searched member
+by member, so the zips of MAME's software lists (`amigaocs_flop`, `ibm5150`)
+load as they are. An MS-DOS disk's
 programs are decrypted as its loader `RICK.COM` does and unpacked as their
 EXEPACK stub does, and accepted only when they match one of the two builds
 exactly. See `docs/DATA_PACKAGE.md`, "Disk images".
