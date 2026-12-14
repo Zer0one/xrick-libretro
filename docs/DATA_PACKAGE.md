@@ -256,8 +256,9 @@ image holds each track's MFM bit stream, which the IPF reader's decoders
 (IBM sectors: Atari ST, MS-DOS; the sectors per track are those most tracks
 have). The result is then checked as any image. `tests/hxc_test.c` writes
 synthetic MS-DOS, Atari ST and Amiga disks as MFM tracks in both formats and
-reads them back byte for byte. Flux images (`.scp`, KryoFlux `.raw`,
-`.hxcstream`) are refused.
+reads them back byte for byte. SCP, IMD, 86F, extended ADF, KryoFlux `.raw`
+and `.hxcstream` images are recognised and refused with a message naming the
+format.
 
 ### Atari ST
 

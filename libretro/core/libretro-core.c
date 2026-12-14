@@ -196,21 +196,39 @@ static bool image_extension(const char *path)
       string_is_equal_noncase(ext, "mfm") || pc_disk_extension(ext);
 }
 
-/* disk image formats the core does not read (flux dumps): such content is
- * refused with a message rather than taken for a data.zip */
-static bool unread_extension(const char *path)
+/* disk image formats the core recognises but does not read: such content
+ * is refused with a message naming the format, rather than taken for a
+ * data.zip. By extension: */
+static const char *unread_extension(const char *path)
 {
-   static const char *const exts[] = { "scp", "raw", "hxcstream" };
+   static const char *const exts[][2] = {
+      { "scp", "SCP" }, { "imd", "IMD" }, { "86f", "86F" },
+      { "raw", "KryoFlux" }, { "hxcstream", "HxC stream" },
+   };
    const char *ext = path_get_extension(path);
    unsigned i;
    for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++)
-      if (string_is_equal_noncase(ext, exts[i]))
-         return true;
-   return false;
+      if (string_is_equal_noncase(ext, exts[i][0]))
+         return exts[i][1];
+   return NULL;
 }
 
-/* a zip of content holds a member in a format the core does not read */
-static bool disk_unread_named = false;
+/* and by content */
+static const char *unread_content(const unsigned char *buf, size_t len)
+{
+   if (len >= 3 && !memcmp(buf, "SCP", 3))
+      return "SCP";
+   if (len >= 4 && !memcmp(buf, "IMD ", 4))
+      return "IMD";
+   if (len >= 4 && !memcmp(buf, "86BF", 4))
+      return "86F";
+   if (len >= 8 && (!memcmp(buf, "UAE--ADF", 8) || !memcmp(buf, "UAE-1ADF", 8)))
+      return "extended ADF";
+   return NULL;
+}
+
+/* the first unread format met in the content (or a zip's members), if any */
+static const char *disk_unread = NULL;
 
 static int disk_from_image(const unsigned char *buf, size_t len);
 
@@ -270,6 +288,13 @@ static int disk_from_hxc(const unsigned char *buf, size_t len)
 /* the image in buf: which disk, its driver in disk_sound */
 static int disk_from_image(const unsigned char *buf, size_t len)
 {
+   const char *unread = unread_content(buf, len);
+   if (unread)
+   {
+      if (!disk_unread)
+         disk_unread = unread;
+      return DISK_NONE;
+   }
    if (ipf_is_ipf(buf, len))
       return disk_from_ipf(buf, len);
    if (hxc_is_hxc(buf, len))
@@ -319,8 +344,8 @@ static int disk_from_zip(const char *path)
          break;
       if (image_extension(name))
          disk_image_named = true;
-      else if (unread_extension(name))
-         disk_unread_named = true;
+      else if (unread_extension(name) && !disk_unread)
+         disk_unread = unread_extension(name);
       if (!info.uncompressed_size || info.uncompressed_size > DISK_MAX_SIZE)
          continue;
       if (!(buf = (unsigned char *)malloc(info.uncompressed_size)))
@@ -935,7 +960,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
    data_path[0] = '\0';
    disk_image_named   = false;
-   disk_unread_named  = false;
+   disk_unread        = NULL;
    disk_message_shown = false;
    pc_disk_free(&pc_disk);
    disk_kind   = info ? disk_from_content(info->path) : DISK_NONE;
@@ -944,15 +969,19 @@ bool retro_load_game(const struct retro_game_info *info)
    {
       /* an image (or a zip of one) of another release, a crack or another
        * game: refused, rather than taken for a data.zip */
+      const char *unread = disk_unread ? disk_unread : unread_extension(info->path);
+      if (unread)
+      {
+         char msg[192];
+         snprintf(msg, sizeof(msg), "Disk image: %s images are not read (it reads .st, .msa, .stx, "
+               ".ipf, .adf, .ima, .img, .td0, .mfm and .hfe images, or a zip of one)", unread);
+         show_message(msg);
+         goto error;
+      }
       if (image_extension(info->path) || disk_image_named)
       {
          if (!disk_message_shown)
             show_message("Not an image of a Rick Dangerous disk this core can read");
-         goto error;
-      }
-      if (unread_extension(info->path) || disk_unread_named)
-      {
-         show_message("Flux disk images are not supported: use an .st, .msa, .stx, .adf, .ipf, .hfe, .mfm, .img, .ima or .td0 image");
          goto error;
       }
    }

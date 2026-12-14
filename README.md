@@ -59,10 +59,11 @@ of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
 accepted only when the driver it gives matches the package's exactly. An
 image that is refused,
-or a zip holding one, gets a message and does not load. So does a flux image
-(SuperCard Pro `.scp`, KryoFlux `.raw`, `.hxcstream`), or a zip whose only
-disk images are such, which the core does not read. A zip is searched member
-by member, so the zips of MAME's software lists (`amigaocs_flop`, `ibm5150`)
+or a zip holding one, gets a message and does not load. So does an image
+in a format the core recognises but does not read (SuperCard Pro `.scp`,
+ImageDisk `.imd`, 86Box `.86f`, an extended ADF, KryoFlux `.raw`,
+`.hxcstream`), or a zip holding one, with a message naming its format. A zip
+is searched member by member, so the zips of MAME's software lists (`amigaocs_flop`, `ibm5150`)
 load as they are. An MS-DOS disk's
 programs are decrypted as its loader `RICK.COM` does and unpacked as their
 EXEPACK stub does, and accepted only when they match one of the two builds

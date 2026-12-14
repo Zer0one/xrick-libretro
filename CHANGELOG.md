@@ -181,10 +181,12 @@ libretro/xrick-libretro at fcfde36.
 
 ### Fixed
 
-- A flux disk image (SuperCard Pro `.scp`, KryoFlux `.raw`, `.hxcstream`),
-  or a zip whose only disk images are such, is refused with a message naming
-  the formats the core reads; it started the Atari ST version from
-  `data.zip` as if it were not a disk.
+- A disk image in a format the core recognises but does not read
+  (SuperCard Pro `.scp`, ImageDisk `.imd`, 86Box `.86f`, an extended ADF,
+  KryoFlux `.raw`, `.hxcstream`; by content or by extension), or a zip
+  holding one, is refused with a message naming its format and the formats
+  the core reads; it started the Atari ST version from `data.zip` as if it
+  were not a disk.
 - Amiga version: Paula now latches a channel's next block (and requests its
   interrupt) when it fetches the block's last word, as the chip does, instead
   of a sample after the block ends. The dynamite fuse, a one-shot sample a
