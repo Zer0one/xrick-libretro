@@ -18,14 +18,6 @@
       Method to reuse from xrick2-libretro: play each effect from the same
       silent screen through a VBL hook, in PUAE and in the core, and compare
       level, envelope and frequency bands.
-- [ ] Optional: static Copylock decryption so tools/extract_amiga_sound.py
-      reads the ADF directly instead of a PUAE capture: capture the 32-bit
-      Copylock key during a PUAE run, reconstruct the keystream by tracing the
-      decryption, then decrypt from the ADF. Estimate 0.5-1 day. Changes only
-      how data.amiga.zip is regenerated, not its content.
-      Sources to check first: Keir Fraser's Disk-Utilities (Copylock track
-      decoding, for the key without PUAE), the WinUAE/FS-UAE handling of the
-      key track, and public analyses of the Copylock trace-vector decoder.
 
 ## Atari ST sounds
 
@@ -65,8 +57,6 @@
 - [x] Amiga: the other packed TOSEC cracks, one unpacker each (OCL x4,
       TBC included; AFL-Genesis x2; the QTX ones repacked by Top Swap,
       Setrox, Trilogy).
-- [ ] Optional: tools/extract_amiga_sound.py could read the ADF instead of a
-      PUAE capture, with the same decoding.
 
 ## MS-DOS version
 
@@ -100,8 +90,7 @@ MS-DOS); no MS-DOS mode on the Atari ST engine. Notes on the dumps:
 - [x] Step 3, EGA mode 0Dh.
 - [ ] VGA (the EGA program at 70 Hz), if wanted.
 - [x] Step 4, Tandy: mode 8 and its palette; the NCR 8496 ported from
-      MAME's SN76496, BSD-3-Clause (Andrea's choice, 2026-12-14). The chip's
-      sound still to be compared with DOSBox's.
+      MAME's SN76496, BSD-3-Clause (Andrea's choice, 2026-12-14).
 - [x] Step 5b, an MS-DOS disk as content (360K/720K .img/.ima, .td0,
       zipped; `libretro/core/pc_disk.c` decrypts and unpacks; both builds).
 - [x] Step 5a, `data.pc.zip` in the repository (data exception approved
@@ -109,7 +98,13 @@ MS-DOS); no MS-DOS mode on the Atari ST engine. Notes on the dumps:
       AGENTS.md). Without it `make test` skips the MS-DOS runs.
 - [x] Step 6, full-machine save states (card in the state, refused across
       versions and cards); `make test` with each card and a disk as content.
-- [ ] Check in RetroArch and in game, against DOSBox.
+- [x] Compared with DOSBox (dosbox_pure, headless, same keys, 60 s per
+      card, 2026-12-14): screens identical with CGA, EGA and Tandy (EGA
+      drifts later, as DOSBox does with another CPU speed); Tandy sound the
+      same; the PC speaker now plays the program's direct toggling with the
+      timer gate off (Rick's footsteps), at DOSBox's level. Notes:
+      `.local/dosbox-compare-20261214/`.
+- [ ] Check in RetroArch, in game (Andrea).
 
 ## Build, tests and CI
 

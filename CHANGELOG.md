@@ -11,7 +11,9 @@ libretro/xrick-libretro at fcfde36.
   the MS-DOS release's own programs for CGA, EGA and the Tandy 1000,
   translated into C (`tools/make_pc_engine.py`, `libretro/pc/`), on a model of
   the PC they ran on (`libretro/core/pc_host.c`: DOS and BIOS calls, timer,
-  keyboard, PC speaker, CGA, EGA and Tandy video). New options MS-DOS Graphics
+  keyboard, PC speaker, CGA, EGA and Tandy video). The speaker follows port
+  $61 as a PC's does, so the program's own toggling with the timer gate off
+  (Rick's footsteps) is heard, at DOSBox's level, with a DC blocker. New options MS-DOS Graphics
   (CGA, EGA, Tandy) and CGA Palette; the engine's options are hidden there.
   60 fps, 44100 Hz, 4:3; full save states, refused across versions and cards.
   `tools/make_data_pc_zip.py` writes `data.pc.zip` (the three programs

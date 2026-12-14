@@ -16,7 +16,7 @@
 #include "sn76496.h"
 
 #define PIT_HZ 1193182u
-#define AMPLITUDE 8192                  /* the speaker's level */
+#define AMPLITUDE 5000                  /* the speaker's level (as DOSBox's) */
 #define MAX_SAMPLES (PC_HOST_RATE / 60 + 1)
 
 /* the program's PSP, and its image after it, where RICK.COM puts them (at a
@@ -59,6 +59,7 @@ static struct {
    uint32_t pit2_div;
    uint8_t pit2_lohi;
    uint64_t spk_phase;                  /* in PIT clocks x PC_HOST_RATE */
+   int32_t dc_x, dc_y;                  /* the DC blocker's last input and output */
    uint64_t frame_start;                /* icount at the frame's start */
    unsigned nsamples, audio_pos;        /* this frame's samples, and those made */
    int16_t audio[MAX_SAMPLES];
@@ -169,6 +170,7 @@ pc_host_boot(void)
    memcpy(keys, m.keys, sizeof keys);
    memset(&m, 0, sizeof m);
    memcpy(m.keys, keys, sizeof keys);   /* keys held through a reboot stay held */
+   m.dc_x = -AMPLITUDE;                 /* the cone at rest (bit 1 off): no pop */
    memset(&pc86, 0, sizeof pc86);
    memset(pc86_mem, 0, PC86_MEM_SIZE);
    memset(&ega, 0, sizeof ega);
@@ -237,21 +239,38 @@ pc_host_boot(void)
 
 /* one sample of the speaker: the share of the sample's time the square wave
    is high, which keeps aliasing low without a filter */
+/* a one-pole DC blocker (about 35 Hz at 44100 Hz), in integers so every
+   platform gives the same samples: the cone at rest, whichever way the
+   program left it, is silence, as on a PC's speaker */
+static int16_t
+dc_block(int32_t x)
+{
+   int32_t y = x - m.dc_x + (int32_t)(((int64_t)m.dc_y * 65209) >> 16);
+   m.dc_x = x;
+   m.dc_y = y;
+   return (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y);
+}
+
 static int16_t
 speaker_sample(void)
 {
    uint64_t step = PIT_HZ, period = (uint64_t)m.pit2_div * PC_HOST_RATE, half = period / 2, p0, hi;
    p0 = m.spk_phase % period;
    m.spk_phase = (p0 + step) % period;
-   if ((m.port61 & 3) != 3)
-      return 0;
+   /* the speaker's input is PIT output 2 AND port $61 bit 1; with the gate
+      (bit 0) off, output 2 stays high, so the program can move the cone
+      itself by toggling bit 1 (Rick's footsteps, 0x2a1f in RICK.CGA) */
+   if (!(m.port61 & 2))
+      return dc_block(-AMPLITUDE);
+   if (!(m.port61 & 1))
+      return dc_block(AMPLITUDE);
    if (p0 + step <= half)
       hi = step;
    else if (p0 >= half)
       hi = p0 + step > period ? p0 + step - period : 0;
    else
       hi = half - p0;
-   return (int16_t)(((int64_t)hi * 2 - (int64_t)step) * AMPLITUDE / (int64_t)step);
+   return dc_block((int32_t)(((int64_t)hi * 2 - (int64_t)step) * AMPLITUDE / (int64_t)step));
 }
 
 /* the frame's samples up to sample n */
@@ -859,6 +878,8 @@ sio_all(sio_t *io)
    SIO(io, m.pit2_div, 4);
    SIO(io, m.pit2_lohi, 1);
    SIO(io, m.spk_phase, 8);
+   SIO(io, m.dc_x, 4);
+   SIO(io, m.dc_y, 4);
    /* the EGA */
    sio_bytes(io, ega.plane, sizeof ega.plane);
    sio_bytes(io, ega.latch, sizeof ega.latch);
