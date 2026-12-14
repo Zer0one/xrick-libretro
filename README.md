@@ -211,18 +211,14 @@ Fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick.
 With **D-Pad Up Jumps** disabled (Modern Controls only), only A jumps: the
 D-Pad's Up still climbs ladders but no longer jumps.
 
-The MS-DOS version reads the PC's keyboard, as the original does: O, K, Z and
-X move up, down, left and right, Space fires, P pauses and Esc leaves to DOS (the core
-then starts the program again). On the RetroPad:
-
-| RetroPad | MS-DOS key |
-| --- | --- |
-| D-Pad | O, K, Z, X |
-| A, B, X, Y | Space (fire) |
-| Start | P (pause) |
-| Select | Esc |
-
-The frontend's keyboard reaches the program too, key by key.
+The MS-DOS version is played with the RetroPad exactly as the Atari ST
+version, Start as Fire, Modern Controls and D-Pad Up Jumps included: the
+same input code reads it, and the core turns the resulting controls into the
+keys the original program reads (O, K, Z, X to move, Space to fire, P to
+pause). As in the Atari ST version, the keyboard is not read directly (use
+the frontend's keyboard-to-RetroPad mapping), so E (end the game) and Esc
+(quit to DOS) are not reachable: in RetroArch there is nothing to quit to.
+The program has no key-definition screen.
 
 ## Core options
 
@@ -238,11 +234,14 @@ The frontend's keyboard reaches the program too, key by key.
 | D-Pad Up Jumps | enabled | Modern Controls only (hidden otherwise). Enabled: Up also jumps, as in the reference. Disabled: only the Jump button jumps; Up still climbs ladders. Applies at once. |
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |
 | Cheat: Invulnerability Mode | disabled | Nothing kills Rick. May break game progression. |
-| Cheat: Expose Mode | disabled | Highlights all entities on the map. |
+| Cheat: Expose Mode | disabled | Highlights all entities on the map. Atari ST and Amiga only. |
 
-In the MS-DOS version Amiga Stereo Separation, Sound Driver, Crop Borders,
-Modern Controls and D-Pad Up Jumps are hidden: its screen is never cropped,
-and its program has its own controls and sound. The cheats do not apply to it.
+In the MS-DOS version Amiga Stereo Separation, Sound Driver and Crop Borders
+are hidden: its screen is never cropped, and its program has its own sound.
+Modern Controls, D-Pad Up Jumps, Trainer Mode and Invulnerability Mode apply
+to it as to the Atari ST version (the cheats through hooks in its program);
+Expose Mode does not (its program draws differently) and is hidden. The
+panel shows no cheat letters there.
 
 ## Frontend features
 

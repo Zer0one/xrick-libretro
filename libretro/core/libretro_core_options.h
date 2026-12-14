@@ -228,7 +228,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "xrick_cheat3",
       "Cheat: Expose Mode",
       "Expose Mode",
-      "Highlight all entities on the game map.",
+      "Highlight all entities on the game map. Atari ST and Amiga only.",
       NULL,
       "cheats",
       {

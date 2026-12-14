@@ -125,21 +125,39 @@ static bool pc_on = false;
 static uint16_t pc_frame[320 * 200];
 #define PC_SAMPLES_PER_FRAME (PC_HOST_RATE / 60)
 static int16_t pc_audio[PC_SAMPLES_PER_FRAME * 2];
-extern void retro_pc_keys(uint8_t down[128]);
+/* the input (core-mapper.c), one block for every version: the MS-DOS
+ * version tells it whether its program is on a screen that waits for Fire,
+ * and takes its controls as the program's keys */
+extern void input_set_menu_query(int (*query)(void));
+extern void input_pc_keys(uint8_t down[128]);
+#include "control.h"
+#include "state.h"
 
-static struct retro_input_descriptor input_descriptors_pc[] = {
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,   "Left (Z)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,     "Up (O)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,   "Down (K)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT,  "Right (X)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,      "Fire (Space)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,      "Fire (Space)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,      "Fire (Space)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,      "Fire (Space)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START,  "Pause (P)" },
-   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Esc" },
-   { 0 },
-};
+/* the MS-DOS version from its start: the program, and the input as the
+ * Atari ST version's at power-on */
+static void pc_boot(void)
+{
+   pc_host_boot();
+   input_reset();
+   control_reset();
+}
+
+/* the input's part of a state, as in the Atari ST version's
+ * (input_serialize(), control_serialize()), after the PC's state in an
+ * MS-DOS version's save state */
+#define PC_INPUT_STATE_SIZE (512 + 512 + 3 + 3)
+static bool pc_input_state(void *buf, bool saving)
+{
+   serial_t s;
+   s.buf    = (U8 *)buf;
+   s.size   = PC_INPUT_STATE_SIZE;
+   s.pos    = 0;
+   s.saving = saving;
+   s.failed = 0;
+   input_serialize(&s);
+   control_serialize(&s);
+   return !s.failed && s.pos == PC_INPUT_STATE_SIZE;
+}
 
 /* xrick-libretro: the content is an image of an original disk: the Atari
  * ST one (st_disk.h) plays the Atari ST version, the Amiga one (amiga_disk.h)
@@ -410,7 +428,7 @@ static bool update_option_display(void)
    bool cga = msdos_card() == PC_HOST_CGA;
 
    d.key     = "xrick_dpad_up_jumps";
-   d.visible = modern && !msdos;
+   d.visible = modern;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Amiga Stereo Separation: shown only when Game Version lists Amiga, or
     * the content is the Amiga disk */
@@ -418,17 +436,18 @@ static bool update_option_display(void)
    d.visible = !msdos && (disk_loaded ? disk_kind == DISK_AMIGA : amiga_listed);
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* the MS-DOS version: its options shown, the engine's hidden (its screen
-    * is never cropped, its program has its own controls and sound) */
+    * is never cropped, its program has its own sound); the RetroPad's
+    * options act there as well */
    d.key     = "xrick_msdos_graphics";
    d.visible = msdos;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    d.key     = "xrick_cga_palette";
    d.visible = msdos && cga;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
-   d.key     = "xrick_crop_borders";
+   d.key     = "xrick_cheat3";
    d.visible = !msdos;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
-   d.key     = "xrick_modern_controls";
+   d.key     = "xrick_crop_borders";
    d.visible = !msdos;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    d.key     = "xrick_sound_driver";
@@ -503,13 +522,7 @@ static void update_variables(bool startup)
    modern_controls = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
          !string_is_empty(var.value) && string_is_equal(var.value, "disabled"));
    input_set_modern_controls(modern_controls);
-   if (pc_on)
-   {
-      if (descriptors_modern != 2)
-         environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, input_descriptors_pc);
-      descriptors_modern = 2;
-   }
-   else if (descriptors_modern != (int)modern_controls)
+   if (descriptors_modern != (int)modern_controls)
    {
       environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
             modern_controls ? input_descriptors : input_descriptors_st);
@@ -627,7 +640,7 @@ void retro_reset(void)
 {
    if (pc_on)
    {
-      pc_host_boot();
+      pc_boot();
       return;
    }
    /* Back to the state retro_load_game() leaves behind, without reloading
@@ -770,7 +783,7 @@ static void pc_run(void)
    unsigned n, i;
    const int16_t *a;
 
-   retro_pc_keys(down);
+   input_pc_keys(down);
    pc_host_keys(down);
    pc_host_frame(pc_frame);
    a = pc_host_audio(&n);
@@ -798,6 +811,17 @@ void retro_run(void)
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) 
          && updated)
       update_variables(false);
+
+   /* the cheats, applied in a level: the MS-DOS version's from its
+    * program's hooks (Expose does not apply to it) */
+   if (retro_cheat_pending && pc_on)
+   {
+      if (!pc_host_menu())
+      {
+         pc_host_cheats(retro_cheat1, retro_cheat2);
+         retro_cheat_pending = false;
+      }
+   }
 
    if (pc_on)
    {
@@ -879,6 +903,7 @@ bool retro_load_game(const struct retro_game_info *info)
    }
    engine_started = false;
    pc_on = false;
+   input_set_menu_query(NULL);
    if (disk_kind == DISK_PC)
    {
       /* xrick-libretro: an MS-DOS disk, its own program for the card chosen;
@@ -898,7 +923,8 @@ bool retro_load_game(const struct retro_game_info *info)
          goto error;
       }
       pc_on = true;
-      pc_host_boot();
+      input_set_menu_query(pc_host_menu);
+      pc_boot();
       update_variables(true);
       return true;
    }
@@ -1022,6 +1048,7 @@ bool retro_load_game(const struct retro_game_info *info)
    /* xrick-libretro: the MS-DOS version, chosen here like the Amiga one; it
     * needs data.pc.zip, else the Atari ST version runs */
    pc_on = false;
+   input_set_menu_query(NULL);
    if (msdos_chosen())
    {
       /* the Tandy program is the largest */
@@ -1039,7 +1066,8 @@ bool retro_load_game(const struct retro_game_info *info)
             && pc_host_load((int)card, exe, pc_members[card].size, msg, sizeof(msg)))
       {
          pc_on = true;
-         pc_host_boot();
+         input_set_menu_query(pc_host_menu);
+         pc_boot();
          update_variables(false);
       }
       else
@@ -1059,6 +1087,7 @@ void retro_unload_game(void)
    pc_host_unload();
    pc_disk_free(&pc_disk);
    pc_on = false;
+   input_set_menu_query(NULL);
    if (!engine_started)
    {
       disk_loaded = false;
@@ -1097,14 +1126,18 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info *info, 
 size_t retro_serialize_size(void)
 {
    if (pc_on)
-      return pc_host_state_size();
+      return pc_host_state_size() + PC_INPUT_STATE_SIZE;
    return (size_t)state_size();
 }
 
 bool retro_serialize(void *data_, size_t size)
 {
    if (pc_on)
-      return data_ && pc_host_state_save(data_, size);
+   {
+      size_t n = pc_host_state_size();
+      return data_ && size >= n + PC_INPUT_STATE_SIZE && pc_host_state_save(data_, n)
+         && pc_input_state((uint8_t *)data_ + n, true);
+   }
    if (!data_ || size < (size_t)state_size())
       return false;
    return state_save(data_, (uint32_t)size) == 0;
@@ -1113,7 +1146,18 @@ bool retro_serialize(void *data_, size_t size)
 bool retro_unserialize(const void *data_, size_t size)
 {
    if (pc_on)
-      return data_ && pc_host_state_load(data_, size);
+   {
+      size_t n = pc_host_state_size();
+      uint8_t keep[PC_INPUT_STATE_SIZE];
+      if (!data_ || size < n + PC_INPUT_STATE_SIZE || !pc_input_state(keep, true))
+         return false;
+      if (!pc_input_state((uint8_t *)data_ + n, false) || !pc_host_state_load(data_, n))
+      {
+         pc_input_state(keep, false);   /* back as it was */
+         return false;
+      }
+      return true;
+   }
    if (!data_ || size < (size_t)state_size())
       return false;
    return state_load(data_, (uint32_t)size) == 0;

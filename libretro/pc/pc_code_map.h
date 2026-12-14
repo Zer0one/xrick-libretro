@@ -11,9 +11,13 @@
 #define PC_CODE_MAP_H
 
 #define PC_LOAD_SEG 0x200
+#define PC_DATA_SEG 0x240   /* DS, relocated */
 
 #define PC_CGA_CS 0x1b2a   /* before relocation */
 #define PC_CGA_IP 0x0
+#define PC_CGA_LIVES 0x6e8c   /* the counters, in the data segment */
+#define PC_CGA_BULLETS 0x6e8b
+#define PC_CGA_BOMBS 0x6e8d
 #define PC_CODE_CGA_N 1
 static const unsigned int pc_code_cga[PC_CODE_CGA_N][2] = {
   { 0x1b2a0, 0x1dd2d },
@@ -21,6 +25,9 @@ static const unsigned int pc_code_cga[PC_CODE_CGA_N][2] = {
 
 #define PC_EGA_CS 0x241b   /* before relocation */
 #define PC_EGA_IP 0x0
+#define PC_EGA_LIVES 0x7e46   /* the counters, in the data segment */
+#define PC_EGA_BULLETS 0x7e45
+#define PC_EGA_BOMBS 0x7e47
 #define PC_CODE_EGA_N 1
 static const unsigned int pc_code_ega[PC_CODE_EGA_N][2] = {
   { 0x241b0, 0x26d86 },
@@ -28,6 +35,9 @@ static const unsigned int pc_code_ega[PC_CODE_EGA_N][2] = {
 
 #define PC_TND_CS 0x2a45   /* before relocation */
 #define PC_TND_IP 0x0
+#define PC_TND_LIVES 0x1fb6   /* the counters, in the data segment */
+#define PC_TND_BULLETS 0x1fb5
+#define PC_TND_BOMBS 0x1fb7
 #define PC_CODE_TND_N 1
 static const unsigned int pc_code_tnd[PC_CODE_TND_N][2] = {
   { 0x2a450, 0x2d04f },

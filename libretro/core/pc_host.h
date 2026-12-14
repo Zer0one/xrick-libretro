@@ -57,6 +57,16 @@ void pc_host_boot(void);
  * presses and releases on the keyboard interrupt, one at a time */
 void pc_host_keys(const uint8_t down[128]);
 
+/* whether the program is on a screen that waits for Fire (the title, the
+ * hall of fame, game over, the map) rather than in a level: the input's
+ * question (core-mapper.c), answered from the program's hooks */
+int pc_host_menu(void);
+
+/* the cheats (Trainer: lives, bullets and dynamite stay, set to 6 now;
+ * Invulnerability: nothing kills Rick), in a level, as the Atari ST
+ * version's */
+void pc_host_cheats(int trainer, int invulnerable);
+
 /* one frame: run the program for PC_HOST_IPS / pc_host_fps() instructions,
  * then draw the screen into frame (320x200 RGB565) */
 void pc_host_frame(uint16_t *frame);

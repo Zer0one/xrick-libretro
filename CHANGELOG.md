@@ -13,8 +13,17 @@ libretro/xrick-libretro at fcfde36.
   the PC they ran on (`libretro/core/pc_host.c`: DOS and BIOS calls, timer,
   keyboard, PC speaker, CGA, EGA and Tandy video). The speaker follows port
   $61 as a PC's does, so the program's own toggling with the timer gate off
-  (Rick's footsteps) is heard, at DOSBox's level, with a DC blocker. New options MS-DOS Graphics
-  (CGA, EGA, Tandy) and CGA Palette; the engine's options are hidden there.
+  (Rick's footsteps) is heard, at DOSBox's level, with a DC blocker.
+  The RetroPad acts as in the Atari ST version, through the same input code
+  (Start as Fire on the screens that wait for Fire, Modern Controls, D-Pad
+  Up Jumps), with hooks that `tools/make_pc_engine.py` puts in the program
+  for its menu screens and its jump; its controls become the program's
+  keys. As in the Atari ST version the keyboard is not read directly.
+  Trainer Mode and Invulnerability Mode apply to it too, through hooks the
+  tool finds in the program (the counters' decrements, every branch into
+  Rick's death); Expose Mode is hidden there (Atari ST and Amiga only). New options MS-DOS Graphics
+  (CGA, EGA, Tandy) and CGA Palette; the engine's other options are hidden
+  there.
   60 fps, 44100 Hz, 4:3; full save states, refused across versions and cards.
   `tools/make_data_pc_zip.py` writes `data.pc.zip` (the three programs
   decrypted and unpacked, their code zeroed) and its manifest from an image of

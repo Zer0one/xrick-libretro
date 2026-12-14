@@ -54,6 +54,25 @@ CARDS = {
     "TND": {"handler": 0x358, "table": (0x222f, 24), "jmpi": 0x219c},
 }
 
+# The host's hooks in the program (the RetroPad as in the Atari ST version,
+# approved by Andrea on 2026-12-14): a call into pc_host.c before the
+# instruction at that offset, with the instruction the hook expects there.
+# - "menu", "level": the program enters a screen that waits for Fire (game
+#   over, then the title and the hall of fame; the map before a level) or
+#   leaves the map for the level, so that the RetroPad gives Fire on every
+#   button there (Start as Fire) and the game's controls in a level;
+# - "jump": Up, not at a ladder, is about to jump; with D-Pad Up Jumps
+#   disabled an Up from the D-Pad alone goes on as if Up were not held
+#   (to the given offset, the Down test).
+HOOKS = {
+    "CGA": [(0x0093, "menu", "call 0x2a04"), (0x199e, "menu", "mov byte [0x6e89],0x0"),
+            (0x19c5, "level", "ret"), (0x16a0, ("jump", 0x16b4), "mov word [0x6db6],0xfa80")],
+    "EGA": [(0x0093, "menu", "call 0x2b4d"), (0x1b08, "menu", "mov byte [0x7e43],0x0"),
+            (0x1b32, "level", "ret"), (0x181e, ("jump", 0x1832), "mov word [0x7d70],0xfa80")],
+    "TND": [(0x00a6, "menu", "call 0x2b42"), (0x19e4, "menu", "mov byte [0x1fb3],0x0"),
+            (0x1a11, "level", "ret"), (0x16e5, ("jump", 0x16f9), "mov word [0x1ed0],0xfa80")],
+}
+
 R16 = ["ax", "cx", "dx", "bx", "sp", "bp", "si", "di"]
 R8 = ["al", "cl", "dl", "bl", "ah", "ch", "dh", "bh"]
 SR = ["es", "cs", "ss", "ds"]
@@ -557,12 +576,78 @@ def translate(prog):
     return insn
 
 
+def cheat_hooks(insn, card):
+    """the hooks of the cheats (the same options as the Atari ST version's,
+    approved by Andrea on 2026-12-14), found in the program, and the data
+    offsets of its counters:
+    - Trainer: the game's start sets lives, bullets and dynamite to 6 (three
+      "mov byte [x],0x6" at its top, in that order); each is lowered by a
+      "dec al" then stored, which the hook skips: for a bullet or a stick to
+      the store (al unchanged), for a life to where the program goes on
+      while lives are left (the "jnz" after the store);
+    - Invulnerability: every jump or call into the routine of Rick's death
+      (the one each lethal-tile test, "test cl,0x4", leads to) follows a
+      conditional jump past it, to the path where nothing hit; the hook
+      takes that path."""
+    order = sorted(insn)
+    def after(o):
+        k = order.index(o) + 1
+        while insn[order[k]].mn == "nop":
+            k += 1
+        return insn[order[k]]
+    def before(o):
+        k = order.index(o) - 1
+        while insn[order[k]].mn == "nop":
+            k -= 1
+        return insn[order[k]]
+    top = [insn[o] for o in order[:40]]
+    names = [i.text()[len("mov byte ["):-len("],0x6")] for i in top
+             if i.text().startswith("mov byte [0x") and i.text().endswith("],0x6")][:3]
+    if len(names) != 3:
+        raise ValueError("RICK.%s: no lives, bullets and dynamite at the start" % card)
+    hooks = []
+    for n, var in enumerate(names):
+        decs = [o for o in order if insn[o].text() == "dec al" and after(o).text() == "mov byte [%s],al" % var]
+        if len(decs) != 1:
+            raise ValueError("RICK.%s: %d decrements of %s" % (card, len(decs), var))
+        st = after(decs[0])
+        if n == 0:
+            j = after(st.at)
+            if j.mn != "jnz":
+                raise ValueError("RICK.%s: no jnz after the lives' store" % card)
+            hooks.append((decs[0], ("trainer", j.target)))
+        else:
+            hooks.append((decs[0], ("trainer", st.at)))
+    tests = [after(after(o).at) for o in order if insn[o].text() == "test cl,0x4"]
+    death = {i.target for i in tests if i.mn == "jmp"}
+    if len(death) != 1:
+        raise ValueError("RICK.%s: no single death routine" % card)
+    death = death.pop()
+    for o in order:
+        i = insn[o]
+        if i.mn in ("jmp", "call") and getattr(i, "target", None) == death:
+            c = before(o)
+            if c.mn not in CCN or c.target <= o:
+                raise ValueError("RICK.%s: no jump past the death at %04x" % (card, o))
+            hooks.append((o, ("invulnerable", c.target)))
+    if sum(1 for _, k in hooks if k[0] == "invulnerable") < 8:
+        raise ValueError("RICK.%s: fewer death branches than expected" % card)
+    return hooks, [int(v, 16) for v in names]
+
+
 def emit(insn, card):
     """one C function per 256-byte page, so that compilers keep each
     function small: a jump within the page is a goto, any other returns to
     the dispatcher with the ip set"""
     known = set(insn)
     pre = card.lower()
+    hooks = {}
+    for at, kind, want in HOOKS[card]:
+        if at not in insn or insn[at].text() != want:
+            raise ValueError("RICK.%s: no '%s' at %04x for the %s hook" % (card, want, at, kind))
+        hooks[at] = kind
+    for at, kind in cheat_hooks(insn, card)[0]:
+        hooks[at] = kind
 
     def label(o):
         return "L_%04x" % o
@@ -577,6 +662,13 @@ def emit(insn, card):
         here = i.at >> 8
         tick = "if (pc86_tick()) return 0;"
         out = ["%s: /* %04x %s */" % (label(i.at), i.at, i.text())]
+        k = hooks.get(i.at)
+        if k == "menu" or k == "level":
+            out.append("  pc_hook_menu(%d);" % (k == "menu"))
+        elif k:
+            t = k[1]
+            fn = {"jump": "pc_hook_no_jump", "trainer": "pc_hook_trainer", "invulnerable": "pc_hook_invulnerable"}[k[0]]
+            out.append("  if (%s()) { c.ip = 0x%x; %s %s }" % (fn, t, tick, go(t, here)))
         mn = i.mn
         if mn in CCN:
             t = i.target
@@ -720,6 +812,7 @@ def code_map_header(progs):
              "#define PC_CODE_MAP_H",
              "",
              "#define PC_LOAD_SEG 0x%x" % LOAD,
+             "#define PC_DATA_SEG 0x%x   /* DS, relocated */" % (LOAD + DATA_SEG),
              ""]
     for card in pcz.CARDS:
         p = progs[card]
@@ -727,6 +820,10 @@ def code_map_header(progs):
         v = card.lower()
         lines.append("#define PC_%s_CS 0x%x   /* before relocation */" % (card, p.cs))
         lines.append("#define PC_%s_IP 0x%x" % (card, p.ip))
+        lv, bu, bo = cheat_hooks(translate(p), card)[1]
+        lines.append("#define PC_%s_LIVES 0x%x   /* the counters, in the data segment */" % (card, lv))
+        lines.append("#define PC_%s_BULLETS 0x%x" % (card, bu))
+        lines.append("#define PC_%s_BOMBS 0x%x" % (card, bo))
         lines.append("#define PC_CODE_%s_N %d" % (card, len(rs)))
         lines.append("static const unsigned int pc_code_%s[PC_CODE_%s_N][2] = {" % (v, card))
         row = ["{ 0x%05x, 0x%05x }" % r for r in rs]

@@ -64,6 +64,21 @@ static bool modern_controls = true;
 static bool dpad_up_jumps   = true;
 static bool start_held_from_menu = false;
 static U8   up_dpad_only = 0;
+/* xrick-libretro: whether the game is on a screen that waits for Fire (the
+ * title, the map, game over, name entry) rather than in a level: the
+ * engine's game_state, or what the game set (the MS-DOS version: its
+ * program's hooks) */
+static int engine_in_menu(void)
+{
+   return game_state == INTRO_MAIN || game_state == INTRO_MAP ||
+          game_state == GAMEOVER || game_state == GETNAME;
+}
+static int (*in_menu)(void) = engine_in_menu;
+
+void input_set_menu_query(int (*query)(void))
+{
+   in_menu = query ? query : engine_in_menu;
+}
 
 void input_set_modern_controls(bool on)
 {
@@ -322,10 +337,7 @@ int Retro_PollEvent(void)
     * then directions are registered normally and
     * all face buttons trigger a 'fire' input
     * (xrick-libretro: and Start, see start_held_from_menu) */
-   if ((game_state == INTRO_MAIN) ||
-       (game_state == INTRO_MAP) ||
-       (game_state == GAMEOVER) ||
-       (game_state == GETNAME))
+   if (in_menu())
    {
       key           = XRICK_KEY_UP;
       Key_Sate[key] = joypad_bits & (1 << RETRO_DEVICE_ID_JOYPAD_UP) ? 0x80: 0;
@@ -478,41 +490,23 @@ pause:
 }
 
 
-/* xrick-libretro: the MS-DOS version (pc_host.c), the RetroPad and the
- * keyboard as the PC's keys, by scan code. The MS-DOS program reads O, K,
- * Z, X (up, down, left, right), Space (fire), P (pause), E and Esc; the
- * D-Pad gives the four directions, B, A, Y and X fire, Start pauses and
- * Select is Esc (which leaves the game for DOS: the program starts again) */
-void retro_pc_keys(uint8_t down[128])
+/* xrick-libretro: the MS-DOS version (pc_host.c). Its program reads the PC's
+ * keyboard: O, K, Z, X (up, down, left, right), Space (fire), P (pause), E
+ * (end the game) and Esc (quit to DOS). As in the Atari ST version, only the
+ * RetroPad is read (Andrea, 2026-12-14), through Retro_PollEvent() above:
+ * the screen comes from input_set_menu_query(), and the controls it holds,
+ * which are the program's own bits, become the keys; nothing gives E or Esc
+ * (in RetroArch there is nothing to quit to) */
+void input_pc_keys(uint8_t down[128])
 {
-   static const struct { unsigned id; uint8_t sc; } pad[] = {
-      { RETRO_DEVICE_ID_JOYPAD_UP, 0x18 }, { RETRO_DEVICE_ID_JOYPAD_DOWN, 0x25 },
-      { RETRO_DEVICE_ID_JOYPAD_LEFT, 0x2c }, { RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x2d },
-      { RETRO_DEVICE_ID_JOYPAD_B, 0x39 }, { RETRO_DEVICE_ID_JOYPAD_A, 0x39 },
-      { RETRO_DEVICE_ID_JOYPAD_Y, 0x39 }, { RETRO_DEVICE_ID_JOYPAD_X, 0x39 },
-      { RETRO_DEVICE_ID_JOYPAD_START, 0x19 }, { RETRO_DEVICE_ID_JOYPAD_SELECT, 0x01 }
-   };
-   static const struct { unsigned key; uint8_t sc; } kb[] = {
-      { RETROK_ESCAPE, 0x01 }, { RETROK_1, 0x02 }, { RETROK_2, 0x03 }, { RETROK_3, 0x04 },
-      { RETROK_4, 0x05 }, { RETROK_5, 0x06 }, { RETROK_6, 0x07 }, { RETROK_7, 0x08 },
-      { RETROK_8, 0x09 }, { RETROK_9, 0x0a }, { RETROK_0, 0x0b }, { RETROK_BACKSPACE, 0x0e },
-      { RETROK_q, 0x10 }, { RETROK_w, 0x11 }, { RETROK_e, 0x12 }, { RETROK_r, 0x13 },
-      { RETROK_t, 0x14 }, { RETROK_y, 0x15 }, { RETROK_u, 0x16 }, { RETROK_i, 0x17 },
-      { RETROK_o, 0x18 }, { RETROK_p, 0x19 }, { RETROK_RETURN, 0x1c }, { RETROK_LCTRL, 0x1d },
-      { RETROK_a, 0x1e }, { RETROK_s, 0x1f }, { RETROK_d, 0x20 }, { RETROK_f, 0x21 },
-      { RETROK_g, 0x22 }, { RETROK_h, 0x23 }, { RETROK_j, 0x24 }, { RETROK_k, 0x25 },
-      { RETROK_l, 0x26 }, { RETROK_LSHIFT, 0x2a }, { RETROK_z, 0x2c }, { RETROK_x, 0x2d },
-      { RETROK_c, 0x2e }, { RETROK_v, 0x2f }, { RETROK_b, 0x30 }, { RETROK_n, 0x31 },
-      { RETROK_m, 0x32 }, { RETROK_RSHIFT, 0x36 }, { RETROK_LALT, 0x38 }, { RETROK_SPACE, 0x39 },
-      { RETROK_UP, 0x48 }, { RETROK_LEFT, 0x4b }, { RETROK_RIGHT, 0x4d }, { RETROK_DOWN, 0x50 }
+   static const struct { U8 bit; uint8_t sc; } keys[] = {
+      { CONTROL_UP, 0x18 }, { CONTROL_DOWN, 0x25 }, { CONTROL_LEFT, 0x2c },
+      { CONTROL_RIGHT, 0x2d }, { CONTROL_FIRE, 0x39 }, { CONTROL_PAUSE, 0x19 }
    };
    unsigned i;
    memset(down, 0, 128);
-   input_poll_cb();
-   for (i = 0; i < sizeof pad / sizeof pad[0]; i++)
-      if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, pad[i].id))
-         down[pad[i].sc] = 1;
-   for (i = 0; i < sizeof kb / sizeof kb[0]; i++)
-      if (input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, kb[i].key))
-         down[kb[i].sc] = 1;
+   Retro_PollEvent();
+   for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
+      if (control_status & keys[i].bit)
+         down[keys[i].sc] = 1;
 }

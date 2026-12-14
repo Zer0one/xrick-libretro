@@ -54,6 +54,8 @@ static struct {
    uint8_t kq[64];                      /* scan codes not yet sent */
    unsigned kq_head, kq_tail;
    uint64_t next_key;                   /* the keyboard sends the next code from here */
+   uint8_t menu;                        /* on a screen that waits for Fire (pc_hook_menu) */
+   uint8_t trainer, invulnerable;       /* the cheats (pc_host_cheats) */
    /* the PC speaker: PIT channel 2 in square-wave mode, gated by port $61
       bits 0-1 */
    uint32_t pit2_div;
@@ -171,6 +173,7 @@ pc_host_boot(void)
    memset(&m, 0, sizeof m);
    memcpy(m.keys, keys, sizeof keys);   /* keys held through a reboot stay held */
    m.dc_x = -AMPLITUDE;                 /* the cone at rest (bit 1 off): no pop */
+   m.menu = 1;                          /* the title first */
    memset(&pc86, 0, sizeof pc86);
    memset(pc86_mem, 0, PC86_MEM_SIZE);
    memset(&ega, 0, sizeof ega);
@@ -659,17 +662,73 @@ pc86_tick(void)
    return 0;
 }
 
+/* the hooks in the programs (pc_program.h) */
+extern unsigned char xrick_libretro_up_is_dpad(void);   /* core-mapper.c */
+
+void
+pc_hook_menu(int menu)
+{
+   m.menu = (uint8_t)(menu != 0);
+}
+
+int
+pc_hook_no_jump(void)
+{
+   return xrick_libretro_up_is_dpad();
+}
+
+int
+pc_hook_trainer(void)
+{
+   return m.trainer;
+}
+
+int
+pc_hook_invulnerable(void)
+{
+   return m.invulnerable;
+}
+
+void
+pc_host_cheats(int trainer, int invulnerable)
+{
+   static const uint16_t counters[3][3] = {   /* lives, bullets, dynamite */
+      { PC_CGA_LIVES, PC_CGA_BULLETS, PC_CGA_BOMBS },
+      { PC_EGA_LIVES, PC_EGA_BULLETS, PC_EGA_BOMBS },
+      { PC_TND_LIVES, PC_TND_BULLETS, PC_TND_BOMBS },
+   };
+   unsigned i;
+   m.trainer = (uint8_t)(trainer != 0);
+   m.invulnerable = (uint8_t)(invulnerable != 0);
+   if (m.trainer)                       /* as the Atari ST version: all to 6 */
+      for (i = 0; i < 3; i++)
+         pc86_mem[PC_DATA_SEG * 16 + counters[card][i]] = 6;
+}
+
+int
+pc_host_menu(void)
+{
+   return m.menu;
+}
+
 void
 pc_host_keys(const uint8_t down[128])
 {
-   unsigned k;
-   for (k = 1; k < 128; k++) {
-      uint8_t d = down[k] ? 1 : 0;
-      if (d == m.keys[k] || m.kq_tail - m.kq_head >= sizeof m.kq)
-         continue;
-      m.keys[k] = d;
-      m.kq[m.kq_tail++ % sizeof m.kq] = (uint8_t)(d ? k : (k | 0x80));
-   }
+   /* keys that change together go in this order: the releases, then
+    * Space (fire), then the presses; so the program sees fire held while a
+    * direction is (fire and Up together shoot, as in the Atari ST version)
+    * and never the direction without fire */
+   unsigned pass, k;
+   for (pass = 0; pass < 3; pass++)
+      for (k = 1; k < 128; k++) {
+         uint8_t d = down[k] ? 1 : 0;
+         if (d == m.keys[k] || m.kq_tail - m.kq_head >= sizeof m.kq)
+            continue;
+         if (pass != (k == 0x39 ? 1u : d ? 2u : 0u))
+            continue;
+         m.keys[k] = d;
+         m.kq[m.kq_tail++ % sizeof m.kq] = (uint8_t)(d ? k : (k | 0x80));
+      }
 }
 
 /* ---- video ---- */
@@ -800,7 +859,7 @@ pc_host_audio(unsigned *n)
    little-endian layout: the CPU, the 1 MB of memory, the host's machine, the
    EGA. The card is the state's own: a state made with another is refused. */
 
-#define STATE_MAGIC 0x31435052u         /* "RPC1" */
+#define STATE_MAGIC 0x32435052u         /* "RPC2" */
 
 static uint64_t ld_magic, ld_card;
 
@@ -880,6 +939,9 @@ sio_all(sio_t *io)
    SIO(io, m.spk_phase, 8);
    SIO(io, m.dc_x, 4);
    SIO(io, m.dc_y, 4);
+   SIO(io, m.menu, 1);
+   SIO(io, m.trainer, 1);
+   SIO(io, m.invulnerable, 1);
    /* the EGA */
    sio_bytes(io, ega.plane, sizeof ega.plane);
    sio_bytes(io, ega.latch, sizeof ega.latch);

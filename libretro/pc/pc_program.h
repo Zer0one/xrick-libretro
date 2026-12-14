@@ -14,4 +14,15 @@ int pc_program_run_cga(void);
 int pc_program_run_ega(void);
 int pc_program_run_tnd(void);
 
+/* The host's hooks in the programs (pc_host.c; HOOKS in the tool): the
+ * program enters a screen that waits for Fire (1) or a level (0); and,
+ * before a jump, whether to go on as if Up were not held (D-Pad Up Jumps
+ * disabled, an Up from the D-Pad alone) */
+void pc_hook_menu(int menu);
+int pc_hook_no_jump(void);
+/* the cheats: lives, bullets and dynamite not lowered (Trainer); nothing
+ * kills Rick (Invulnerability) */
+int pc_hook_trainer(void);
+int pc_hook_invulnerable(void);
+
 #endif

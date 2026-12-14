@@ -234,6 +234,7 @@ L_00a2: /* 00a2 nop */
 L_00a3: /* 00a3 call 0x6b4 */
   pc86_push(0xa6); c.ip = 0x6b4; if (pc86_tick()) return 0; return 0;
 L_00a6: /* 00a6 call 0x2b42 */
+  pc_hook_menu(1);
   pc86_push(0xa9); c.ip = 0x2b42; if (pc86_tick()) return 0; return 0;
 L_00a9: /* 00a9 mov ax,0xaf0 */
   c.r[0] = 0xaf0; c.ip = 0xac; if (pc86_tick()) return 0; goto L_00ac;
@@ -491,6 +492,7 @@ L_0146: /* 0146 nop */
 L_0147: /* 0147 mov al,byte [0x1fb6] */
   R8(0) = RB(c.s[3], (uint16_t)(0x1fb6)); c.ip = 0x14a; if (pc86_tick()) return 0; goto L_014a;
 L_014a: /* 014a dec al */
+  if (pc_hook_trainer()) { c.ip = 0x154; if (pc86_tick()) return 0; goto L_0154; }
   { int cf = c.flags & F_CF; uint32_t v = pc86_alu(5, R8(0), 1, 0); R8(0) = v; SETF(F_CF, cf); } c.ip = 0x14c; if (pc86_tick()) return 0; goto L_014c;
 L_014c: /* 014c mov byte [0x1fb6],al */
   WB(c.s[3], (uint16_t)(0x1fb6), R8(0)); c.ip = 0x14f; if (pc86_tick()) return 0; goto L_014f;
@@ -7715,6 +7717,7 @@ L_1498: /* 1498 test cl,0x4 */
 L_149b: /* 149b jz 0x14a0 */
   if (pc86_cond(4)) { c.ip = 0x14a0; if (pc86_tick()) return 0; goto L_14a0; } c.ip = 0x149d; if (pc86_tick()) return 0; goto L_149d;
 L_149d: /* 149d jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x14a0; if (pc86_tick()) return 0; goto L_14a0; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_14a0: /* 14a0 mov word [si+0x4],dx */
   WW(c.s[3], (uint16_t)(c.r[6] + 0x4), c.r[2]); c.ip = 0x14a3; if (pc86_tick()) return 0; goto L_14a3;
@@ -8003,6 +8006,7 @@ L_154e: /* 154e test cl,0x4 */
 L_1551: /* 1551 jz 0x1556 */
   if (pc86_cond(4)) { c.ip = 0x1556; if (pc86_tick()) return 0; goto L_1556; } c.ip = 0x1553; if (pc86_tick()) return 0; goto L_1553;
 L_1553: /* 1553 jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x1556; if (pc86_tick()) return 0; goto L_1556; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_1556: /* 1556 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
@@ -8341,6 +8345,7 @@ L_1647: /* 1647 nop */
 L_1648: /* 1648 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
 L_1649: /* 1649 dec al */
+  if (pc_hook_trainer()) { c.ip = 0x164b; if (pc86_tick()) return 0; goto L_164b; }
   { int cf = c.flags & F_CF; uint32_t v = pc86_alu(5, R8(0), 1, 0); R8(0) = v; SETF(F_CF, cf); } c.ip = 0x164b; if (pc86_tick()) return 0; goto L_164b;
 L_164b: /* 164b mov byte [0x1fb5],al */
   WB(c.s[3], (uint16_t)(0x1fb5), R8(0)); c.ip = 0x164e; if (pc86_tick()) return 0; goto L_164e;
@@ -8427,6 +8432,7 @@ L_16b1: /* 16b1 nop */
 L_16b2: /* 16b2 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
 L_16b3: /* 16b3 dec al */
+  if (pc_hook_trainer()) { c.ip = 0x16b5; if (pc86_tick()) return 0; goto L_16b5; }
   { int cf = c.flags & F_CF; uint32_t v = pc86_alu(5, R8(0), 1, 0); R8(0) = v; SETF(F_CF, cf); } c.ip = 0x16b5; if (pc86_tick()) return 0; goto L_16b5;
 L_16b5: /* 16b5 mov byte [0x1fb7],al */
   WB(c.s[3], (uint16_t)(0x1fb7), R8(0)); c.ip = 0x16b8; if (pc86_tick()) return 0; goto L_16b8;
@@ -8469,6 +8475,7 @@ L_16df: /* 16df mov byte [0x1ecd],0xff */
 L_16e4: /* 16e4 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
 L_16e5: /* 16e5 mov word [0x1ed0],0xfa80 */
+  if (pc_hook_no_jump()) { c.ip = 0x16f9; if (pc86_tick()) return 0; goto L_16f9; }
   WW(c.s[3], (uint16_t)(0x1ed0), 0xfa80); c.ip = 0x16eb; if (pc86_tick()) return 0; goto L_16eb;
 L_16eb: /* 16eb mov byte [0x1ed2],0x0 */
   WB(c.s[3], (uint16_t)(0x1ed2), 0x0); c.ip = 0x16f0; if (pc86_tick()) return 0; goto L_16f0;
@@ -8775,6 +8782,7 @@ L_1791: /* 1791 test cl,0x4 */
 L_1794: /* 1794 jz 0x1799 */
   if (pc86_cond(4)) { c.ip = 0x1799; if (pc86_tick()) return 0; goto L_1799; } c.ip = 0x1796; if (pc86_tick()) return 0; goto L_1796;
 L_1796: /* 1796 jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x1799; if (pc86_tick()) return 0; goto L_1799; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_1799: /* 1799 test cl,0x82 */
   pc86_alu(4, R8(1), 0x82, 0); c.ip = 0x179c; if (pc86_tick()) return 0; goto L_179c;
@@ -8879,6 +8887,7 @@ L_17f8: /* 17f8 test cl,0x4 */
 L_17fb: /* 17fb jz 0x1800 */
   if (pc86_cond(4)) { c.ip = 0x1800; if (pc86_tick()) return 0; return 0; } c.ip = 0x17fd; if (pc86_tick()) return 0; goto L_17fd;
 L_17fd: /* 17fd jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x1800; if (pc86_tick()) return 0; return 0; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 }
 
@@ -9459,6 +9468,7 @@ L_197f: /* 197f nop */
 L_1980: /* 1980 nop */
   ; c.ip = 0x1981; if (pc86_tick()) return 0; goto L_1981;
 L_1981: /* 1981 jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x1984; if (pc86_tick()) return 0; goto L_1984; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_1984: /* 1984 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
@@ -9529,6 +9539,7 @@ L_19de: /* 19de call 0x1bdd */
 L_19e1: /* 19e1 call 0x1a12 */
   pc86_push(0x19e4); c.ip = 0x1a12; if (pc86_tick()) return 0; return 0;
 L_19e4: /* 19e4 mov byte [0x1fb3],0x0 */
+  pc_hook_menu(1);
   WB(c.s[3], (uint16_t)(0x1fb3), 0x0); c.ip = 0x19e9; if (pc86_tick()) return 0; goto L_19e9;
 L_19e9: /* 19e9 call 0x690 */
   pc86_push(0x19ec); c.ip = 0x690; if (pc86_tick()) return 0; return 0;
@@ -9669,6 +9680,7 @@ L_1a0a: /* 1a0a cmp byte [0x1fb3],0x39 */
 L_1a0f: /* 1a0f jnz 0x19e9 */
   if (pc86_cond(5)) { c.ip = 0x19e9; if (pc86_tick()) return 0; return 0; } c.ip = 0x1a11; if (pc86_tick()) return 0; goto L_1a11;
 L_1a11: /* 1a11 ret */
+  pc_hook_menu(0);
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
 L_1a12: /* 1a12 mov ax,word [0x385d] */
   c.r[0] = RW(c.s[3], (uint16_t)(0x385d)); c.ip = 0x1a15; if (pc86_tick()) return 0; goto L_1a15;
@@ -12622,6 +12634,7 @@ L_2298: /* 2298 call 0x1176 */
 L_229b: /* 229b jnz 0x22a0 */
   if (pc86_cond(5)) { c.ip = 0x22a0; if (pc86_tick()) return 0; goto L_22a0; } c.ip = 0x229d; if (pc86_tick()) return 0; goto L_229d;
 L_229d: /* 229d jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x22a0; if (pc86_tick()) return 0; goto L_22a0; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_22a0: /* 22a0 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
@@ -13783,6 +13796,7 @@ L_25af: /* 25af call 0x1176 */
 L_25b2: /* 25b2 jnz 0x25b7 */
   if (pc86_cond(5)) { c.ip = 0x25b7; if (pc86_tick()) return 0; goto L_25b7; } c.ip = 0x25b4; if (pc86_tick()) return 0; goto L_25b4;
 L_25b4: /* 25b4 jmp 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x25b7; if (pc86_tick()) return 0; goto L_25b7; }
   c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_25b7: /* 25b7 ret */
   c.ip = pc86_pop(); if (pc86_tick()) return 0; return 0;
@@ -14505,6 +14519,7 @@ L_277f: /* 277f nop */
 L_2780: /* 2780 nop */
   ; c.ip = 0x2781; if (pc86_tick()) return 0; goto L_2781;
 L_2781: /* 2781 call 0x1896 */
+  if (pc_hook_invulnerable()) { c.ip = 0x2784; if (pc86_tick()) return 0; goto L_2784; }
   pc86_push(0x2784); c.ip = 0x1896; if (pc86_tick()) return 0; return 0;
 L_2784: /* 2784 call 0x1274 */
   pc86_push(0x2787); c.ip = 0x1274; if (pc86_tick()) return 0; return 0;

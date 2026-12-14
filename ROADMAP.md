@@ -83,10 +83,14 @@ MS-DOS); no MS-DOS mode on the Atari ST engine. Notes on the dumps:
       DOS/BIOS subset (memory blocks, int 9 vector, keys, video modes,
       palette), PIT, keyboard, the retrace and the instruction rate per
       frame; CGA mode 4 with the CGA Palette option; the PC speaker; Game
-      Version = MS-DOS and MS-DOS Graphics; RetroPad mapped to the game's
-      keys (D-Pad O/K/Z/X, A/B/X/Y Space, Start P, Select Esc) and the
-      keyboard passed through; screen 4:3, never cropped (the engine's
-      options hidden).
+      Version = MS-DOS and MS-DOS Graphics; the RetroPad as in the Atari ST
+      version, Start as Fire, Modern Controls and D-Pad Up Jumps included
+      (the same input code, with hooks in the program for its menu screens
+      and its jump; Andrea, 2026-12-14); no direct keyboard, as in the
+      Atari ST version (Andrea's choice); Trainer and Invulnerability
+      through hooks the tool finds, Expose hidden (Andrea, 2026-12-14);
+      screen 4:3, never cropped (the engine's other options
+      hidden).
 - [x] Step 3, EGA mode 0Dh.
 - [ ] VGA (the EGA program at 70 Hz), if wanted.
 - [x] Step 4, Tandy: mode 8 and its palette; the NCR 8496 ported from
