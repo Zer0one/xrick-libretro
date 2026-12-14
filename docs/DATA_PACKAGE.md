@@ -103,7 +103,9 @@ routine):
 Everything else is the driver's own: a new sound cuts the one on its channel,
 no effect starts while a tune plays, a tune that starts takes channels 1-3,
 a tune that ends stops every channel, the envelopes and the tunes' sequencing.
-Paula's output is mixed with the Amiga Stereo Separation option (100%: channels
+Paula's output goes through the A500's output filter and its LED filter (the
+game never turns the power LED off, so the filter stays on as Kickstart leaves
+it), then is mixed with the Amiga Stereo Separation option (100%: channels
 0 and 3 left, 1 and 2 right) and clipped to 16 bits at PUAE's level.
 
 The engine stops a tune with `game_stopmusic()`; that becomes the driver's

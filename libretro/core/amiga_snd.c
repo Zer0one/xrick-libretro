@@ -498,6 +498,12 @@ amiga_snd_serialize(serial_t *s)
       serial_paula_s32(s, &paula.hp_in[k]);
       serial_paula_s32(s, &paula.hp_out[k]);
    }
+   for (k = 0; k < 3; k++)
+   {
+      serial_paula_s32(s, &paula.led_l[k]);
+      serial_paula_s32(s, &paula.led_r[k]);
+   }
+   serial_u8(s, &paula.led);
    serial_u32(s, &countdown);
    /* only while the driver plays: in the Atari ST version countdown stays 0,
       so a state saved right after loading is the same as the one loaded */

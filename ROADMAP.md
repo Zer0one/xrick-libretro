@@ -13,11 +13,14 @@
 - [x] The driver ported to C (`amiga_drv.c`), the 68000 kept as the
       Sound Driver option's Emulated 68000; the same output sample for
       sample (`tests/amiga_drv_test.c`).
+- [x] Instrumental comparison with the Amiga release in PUAE (A500,
+      Kickstart 1.3), each effect played from the same silent screen through
+      a hook in the game's VBL, in PUAE and in the core: after the two fixes
+      it found (Paula's reload at the last word's fetch, the LED filter),
+      every effect matches in level (within 0.1 dB), envelope and bands.
+      Tunes not compared.
 - [ ] Check in RetroArch and in game, by ear, against the Amiga release in
       PUAE.
-      Method to reuse from xrick2-libretro: play each effect from the same
-      silent screen through a VBL hook, in PUAE and in the core, and compare
-      level, envelope and frequency bands.
 
 ## Atari ST sounds
 
@@ -31,8 +34,14 @@
 - [x] The driver ported to C (`st_drv.c`) on the same YM2149 and MFP,
       the 68000 kept as Emulated 68000; the same output sample for sample
       (`tests/st_drv_test.c`).
+- [x] Instrumental comparison with the Atari ST release in Hatari (TOS
+      1.04), the same method as for PUAE: onsets, durations and envelopes
+      match; the balance differs, the YM effects 1.5-2.5 dB quieter in the
+      core and the three digitised samples (shot, explosion, death) 1.8-2.5 dB
+      louder. Left as it is: which balance is the real ST's needs a recording
+      of a real ST (AtariAudio and Hatari use different YM and DAC tables).
 - [ ] Check in RetroArch and in game, by ear, against the Atari ST release
-      in Hatari. The same method as for PUAE (above) applies.
+      in Hatari.
 
 ## Disk images
 

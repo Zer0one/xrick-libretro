@@ -73,7 +73,8 @@ beside `data.zip`:
 The **Game Version** option then lists **Amiga**. The Amiga version is the
 same game with the Amiga release's sound: the core runs that release's own
 driver, ported to C (or unmodified on an emulated 68000), with a model of
-Paula, and calls it as the Amiga game does. Rick's sounds take the left channel 3, the other effects go round
+Paula (with the A500's output filter and its LED filter, which the game
+leaves on), and calls it as the Amiga game does. Rick's sounds take the left channel 3, the other effects go round
 robin over channels 0-2, no effect starts while a tune plays, and the Amiga's
 entity sound table and empty-gun click are used. It also shows the Amiga
 release's colours: that release keeps the Atari ST palette but writes each

@@ -1,15 +1,16 @@
 /*
  * Paula audio model (see paula.h), copied from xrick2-libretro (8d0ebe4);
- * the only change is MAX_PERIOD below.
+ * changed here: MAX_PERIOD below, the reload at the last word's fetch and
+ * the LED filter.
  *
  * Register behaviour follows the Amiga Hardware Reference Manual: SET/CLR
  * writes (bit 15) for DMACON, INTENA, INTREQ and ADKCON; the audio interrupt
  * of a channel is requested when its location and length are latched, at DMA
- * start and on every reload. Simplifications, none of which the RD2 driver
- * depends on: no attached-channel modulation, no direct (non-DMA) AUDxDAT
- * playback, and the latch and its interrupt happen at DMA start and when the
- * first word of the next block is fetched, a sample or two later than on the
- * chip. As on the chip (and in PUAE), a stopped channel holds its last sample.
+ * start and when the block's last word is fetched, as on the chip (RD1's
+ * bomb fuse, a sample a little longer than a frame, depends on it).
+ * Simplifications, none of which the drivers depend on: no attached-channel
+ * modulation, no direct (non-DMA) AUDxDAT playback. As on the chip (and in
+ * PUAE), a stopped channel holds its last sample.
  */
 
 #include <math.h>
@@ -18,10 +19,12 @@
 #include "paula.h"
 
 /* The A500's fixed output filter, as PUAE models it: two one-pole low-pass
-   stages at 6200 Hz and 20000 Hz. The LED filter is not modelled: the RD2
-   driver turns it off. */
+   stages at 6200 Hz and 20000 Hz. Then, while the power LED is on, the LED
+   filter, as PUAE models it: three one-pole stages at 7000 Hz. (The RD2
+   driver turns the LED off; Rick Dangerous leaves it on.) */
 #define LOWPASS1_HZ 6200.0
 #define LOWPASS2_HZ 20000.0
+#define LED_HZ      7000.0
 /* The output's coupling capacitor, a high-pass of a few hertz. PUAE leaves it
    out; here it removes the DC a stopped channel leaves by holding its last
    sample, which the real machine blocks the same way. */
@@ -70,6 +73,8 @@ paula_reset(paula_t *p, uint32_t rate)
 	p->step = (uint32_t)(((uint64_t)PAULA_CLOCK_PAL << 16) / rate);
 	p->lp_k[0] = lowpass_k(LOWPASS1_HZ, rate);
 	p->lp_k[1] = lowpass_k(LOWPASS2_HZ, rate);
+	p->led_k = lowpass_k(LED_HZ, rate);
+	p->led = 1;
 	p->hp_k = (int32_t)(exp(-2.0 * 3.14159265358979 * HIGHPASS_HZ / rate) * 65536.0 + 0.5);
 }
 
@@ -173,11 +178,13 @@ next_sample(paula_t *p, int n, paula_read_word rd, void *user)
 {
 	paula_channel *c = &p->ch[n];
 	if (!c->odd) {
-		if (c->left == 0)
-			latch(p, n);
 		c->word = rd(user, c->ptr & 0x1ffffe);
 		c->ptr += 2;
-		c->left--;
+		/* as on the chip, the next block is latched (and its interrupt
+		   requested) when the block's last word is fetched, a word before
+		   it has played: a block written after that is the one after next */
+		if (--c->left == 0)
+			latch(p, n);
 		c->sample = (int8_t)(c->word >> 8);
 	} else {
 		c->sample = (int8_t)(c->word & 0xff);
@@ -225,8 +232,15 @@ paula_render(paula_t *p, paula_read_word rd, void *user, int16_t *left, int16_t 
 		p->lp_l[s] += (int32_t)(((int64_t)(in_l - p->lp_l[s]) * p->lp_k[s]) >> 16);
 		p->lp_r[s] += (int32_t)(((int64_t)(in_r - p->lp_r[s]) * p->lp_k[s]) >> 16);
 	}
+	/* the LED filter runs all the time, as in PUAE; the LED picks its output */
+	for (s = 0; s < 3; s++) {
+		int32_t in_l = s ? p->led_l[s - 1] : p->lp_l[1];
+		int32_t in_r = s ? p->led_r[s - 1] : p->lp_r[1];
+		p->led_l[s] += (int32_t)(((int64_t)(in_l - p->led_l[s]) * p->led_k) >> 16);
+		p->led_r[s] += (int32_t)(((int64_t)(in_r - p->led_r[s]) * p->led_k) >> 16);
+	}
 	{
-		int32_t in[2] = { p->lp_l[1], p->lp_r[1] };
+		int32_t in[2] = { p->led ? p->led_l[2] : p->lp_l[1], p->led ? p->led_r[2] : p->lp_r[1] };
 		for (s = 0; s < 2; s++) {
 			p->hp_out[s] = (int32_t)(in[s] - p->hp_in[s]
 				+ (((int64_t)p->hp_out[s] * p->hp_k) >> 16));

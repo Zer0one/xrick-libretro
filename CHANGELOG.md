@@ -172,6 +172,18 @@ libretro/xrick-libretro at fcfde36.
 
 ### Fixed
 
+- Amiga version: Paula now latches a channel's next block (and requests its
+  interrupt) when it fetches the block's last word, as the chip does, instead
+  of a sample after the block ends. The dynamite fuse, a one-shot sample a
+  little longer than a frame that the driver starts at volume 0, plays again
+  at full volume on the Amiga; it was almost silent in the core. Paula also
+  has the A500's LED filter (three one-pole stages at 7000 Hz, as PUAE): the
+  game never turns the power LED off, so the filter stays on, as Kickstart
+  leaves it, and the sound is as dark as on the Amiga. Compared with the
+  Amiga release in PUAE (A500, Kickstart 1.3), effect by effect from the same
+  silent screen: every effect now matches in level (within 0.1 dB), envelope
+  (correlation 0.985 or more) and frequency bands (within about 1 dB). The
+  state version is now 6.
 - A state saved on a screen that keeps the full-screen redraw (game over,
   name entry) now keeps it: the screen's last frame was not shown after
   loading. The tune playing with a driver is saved too, so the next tune

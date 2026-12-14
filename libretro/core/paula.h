@@ -1,8 +1,8 @@
 /*
- * A small model of the Amiga's Paula audio, copied (unchanged apart from this
- * comment, the include guard and MAX_PERIOD in paula.c) from xrick2-libretro,
+ * A small model of the Amiga's Paula audio, copied from xrick2-libretro,
  * src/libretro/paula.h at 8d0ebe4, for the Amiga version's sound
- * (amiga_snd.c).
+ * (amiga_snd.c). Changed here: this comment, the include guard, the LED
+ * filter, and in paula.c MAX_PERIOD and the reload at the last word.
  *
  * Covers what the Rick Dangerous II driver uses (and the Rick Dangerous
  * driver, which uses a subset): the four DMA audio channels
@@ -13,7 +13,8 @@
  * DMA starts and every time the length runs out, and each latch requests the
  * channel's audio interrupt, as on the real chip. Output is Amiga stereo
  * (channels 0 and 3 left, 1 and 2 right), box-filtered to the host rate, then
- * through the A500's fixed output filter and a DC-blocking high-pass. The filter, the period limits and the
+ * through the A500's fixed output filter, its LED filter while the LED is on,
+ * and a DC-blocking high-pass. The filters, the period limits and the
  * output level follow PUAE's A500 model (libretro/libretro-puae, sources/src/audio.c,
  * master 788d21a), reimplemented here: no code is taken from it.
  *
@@ -51,12 +52,17 @@ typedef struct {
 	uint32_t step;        /* Paula clocks per host sample, 16.16 */
 	int32_t  lp_l[2], lp_r[2];  /* the two filter stages' state, 24.8 */
 	int32_t  lp_k[2];     /* their coefficients, 16.16 */
+	int32_t  led_l[3], led_r[3];  /* the LED filter's three stages, 24.8 */
+	int32_t  led_k;       /* their coefficient, 16.16 */
+	uint8_t  led;         /* the power LED is on: the LED filter is in the path */
 	int32_t  hp_in[2], hp_out[2];  /* high-pass state (left, right), 24.8 */
 	int32_t  hp_k;        /* high-pass pole, 16.16 */
 } paula_t;
 
 /* rate is the host sample rate. DMAEN (DMACON) and INTEN (INTENA) start set:
-   the game enables both at boot, before the sound driver runs. */
+   the game enables both at boot, before the sound driver runs. The LED (and
+   its filter) starts on, as Kickstart leaves it: the LED is CIA-A's PRA
+   bit 1, which neither Rick Dangerous nor its driver writes. */
 void paula_reset(paula_t *p, uint32_t rate);
 
 /* custom-chip register access, address $dff000-$dff1fe */

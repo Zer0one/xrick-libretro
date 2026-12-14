@@ -31,9 +31,9 @@
 /* xrick-libretro: 2 added the Amiga driver's state (amiga_snd_serialize()),
  * 3 the Atari ST driver's (st_snd_serialize()), 4 Start as Fire's latch
  * (input_serialize()), 5 the frame clock (sys_serialize()), the tune
- * playing and whether the full screen is to be redrawn (game_serialize());
- * reference fcfde36 had 1 */
-#define STATE_VERSION 5
+ * playing and whether the full screen is to be redrawn (game_serialize()),
+ * 6 the Amiga LED filter (amiga_snd_serialize()); reference fcfde36 had 1 */
+#define STATE_VERSION 6
 
 /*
  * Reserve n bytes and return where they live, or NULL if the buffer is out.
