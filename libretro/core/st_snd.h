@@ -1,7 +1,7 @@
 /*
  * The Atari ST version's sound from the Atari ST release's own sound driver,
- * run unmodified on a 68000 (snd_host.c) with a YM2149 and the MFP's Timer A
- * (st_chips.cpp, AtariAudio), in real time.
+ * ported to C (st_drv.c) or run unmodified on a 68000 (snd_host.c), with a
+ * YM2149 and the MFP's Timer A (st_chips.cpp, AtariAudio), in real time.
  *
  * data.zip's member st_sound.bin holds the driver and its three samples as
  * they sit in the Atari ST's RAM. When the member is there and matches the
@@ -33,6 +33,10 @@ bool st_snd_select(bool on, const char *path);
    gives it (st_disk.h); false, and off, if the machine cannot start */
 bool st_snd_select_data(const U8 *bin);
 bool st_snd_active(void);
+/* Sound Driver: true (the default) runs the driver's port to C (st_drv.c),
+   false the driver itself on the 68000 host; either may be chosen at any
+   time */
+void st_snd_set_native(bool on);
 
 /* For amiga_snd.c's engine calls and soundplay.c, only while st_snd_active(): */
 sound_t *st_snd_load(const char *name);

@@ -20,8 +20,9 @@ Atari ST or Amiga disk can be loaded as content instead (below).
 The `data.zip` in this repository is upstream's package with one member
 added, `st_sound.bin` (25 KB): the sound driver of the Atari ST release of
 *Rick Dangerous* with its samples. With it, the Atari ST version plays that
-release's own sound: the core runs the driver, unmodified, on an emulated
-68000 with a YM2149 and the MFP's Timer A (AtariAudio), as the game calls it.
+release's own sound: the core runs the driver, ported to C (or, with Sound
+Driver = Emulated 68000, unmodified on an emulated 68000), with a YM2149 and
+the MFP's Timer A (AtariAudio), as the game calls it.
 An older `data.zip` without the member still works: the core then plays its
 WAV sounds, as the reference does. The tunes play at the original's speed,
 which is slower than those WAV recordings (they run about 17% fast).
@@ -64,8 +65,7 @@ beside `data.zip`:
 
 The **Game Version** option then lists **Amiga**. The Amiga version is the
 same game with the Amiga release's sound: the core runs that release's own
-driver, ported to C (or, with Sound Driver = Emulated 68000, unmodified on
-an emulated 68000), with a model of
+driver, ported to C (or unmodified on an emulated 68000), with a model of
 Paula, and calls it as the Amiga game does. Rick's sounds take the left channel 3, the other effects go round
 robin over channels 0-2, no effect starts while a tune plays, and the Amiga's
 entity sound table and empty-gun click are used. It also shows the Amiga
@@ -79,7 +79,7 @@ package and how it is regenerated.
 
 The core builds from the standard libretro makefile with no external
 dependencies. zlib is vendored in `deps/libz`, the Musashi 68000 emulator
-(for the Atari ST driver and the Amiga driver's Emulated 68000 mode) in `deps/musashi` and AtariAudio's YM2149 and MFP (for
+(for the sound drivers' Emulated 68000 mode) in `deps/musashi` and AtariAudio's YM2149 and MFP (for
 the Atari ST driver, C++) in `deps/atariaudio`; nothing links against SDL.
 
     make -f Makefile.libretro platform=unix
@@ -104,11 +104,12 @@ uses it.
     make -f Makefile.libretro test
     tools/check_core.sh xrick_libretro.dylib arm64
 
-`make test` first runs `tests/amiga_drv_test.c`: the Amiga sound driver's
-port to C against the driver itself on the 68000, on the same Paula, with the same calls at the same samples (every sound id,
+`make test` first runs `tests/amiga_drv_test.c` and `tests/st_drv_test.c`:
+each sound driver's port to C against the driver itself on the 68000, on the
+same sound chips, with the same calls at the same samples (every sound id,
 30 minutes of random plays and stops, the driver's memory handed from one to
 the other while playing); their output must be the same sample for sample,
-and so must the driver's memory and Paula's state. Then
+and so must the driver's memory and the chips' state. Then
 `tests/st_disk_test.c` and `tests/amiga_disk_test.c`,
 the disk readers' tests on synthetic images (no part of the original disks is
 needed). It then builds
@@ -124,9 +125,9 @@ frames use the version's palette (Atari ST, or Amiga). The first run also
 replays its save on the GAME OVER screen slower than real time, past the
 screen's 4-second timeout, and must still match: the core's clock counts
 frames (see "Video and audio"). Two more runs set
-Modern Controls and D-Pad Up Jumps to disabled, and one runs the Amiga
-driver on the 68000 (Sound Driver = Emulated 68000): its run digest is the
-native run's. In the WAV mode only
+Modern Controls and D-Pad Up Jumps to disabled, and two run each driver on
+the 68000 (Sound Driver = Emulated 68000): their run digests are the native
+runs'. In the WAV mode only
 the video is compared: as in the reference, the WAV mixer is not part of a
 state, so a sound playing when a state is loaded goes on from where it was.
 With `XRICK_TEST_DISK=<image of the original Atari ST disk>` and
@@ -177,7 +178,7 @@ D-Pad's Up still climbs ladders but no longer jumps.
 | --- | --- | --- |
 | Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds and colours; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
 | Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
-| Sound Driver | Native | How the Amiga version's sound driver runs. Native: its port to C. Emulated 68000: the driver itself on an emulated 68000. Both give the same sound, sample for sample, and the same save states. Applies at once. |
+| Sound Driver | Native | How the original release's sound driver runs (the Atari ST driver, or the Amiga version's). Native: its port to C. Emulated 68000: the driver itself on an emulated 68000. Both give the same sound, sample for sample, and the same save states. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
 | Modern Controls | enabled | Enabled: the dedicated buttons above. Disabled: ST-style controls (one Fire button, free D-Pad). Applies at once. |
 | D-Pad Up Jumps | enabled | Modern Controls only (hidden otherwise). Enabled: Up also jumps, as in the reference. Disabled: only the Jump button jumps; Up still climbs ladders. Applies at once. |

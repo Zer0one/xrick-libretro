@@ -141,11 +141,14 @@ WAVs. The reference core ignores the member.
 
 ## How the Atari ST version plays it
 
-`libretro/core/st_snd.c` puts the driver and samples at their Atari ST
-addresses in the RAM of the same 68000 host as the Amiga version
-(`libretro/core/snd_host.c`), with a YM2149 at $ff8800 and an MFP 68901 at
-$fffa00 (AtariAudio's, `deps/atariaudio`, behind `libretro/core/st_chips.cpp`),
-and runs the driver unmodified, in real time:
+`libretro/core/st_snd.c` runs the driver with a YM2149 at $ff8800 and an
+MFP 68901 at $fffa00 (AtariAudio's, `deps/atariaudio`, behind
+`libretro/core/st_chips.cpp`), in real time, as the Amiga version does: ported
+to C (`libretro/core/st_drv.c`, Native, the default), reaching the chips
+through the same bus accesses as the 68000 (read-modify-writes included), or
+unmodified at its Atari ST addresses in the RAM of the same 68000 host
+(Emulated 68000). The two give the same output sample for sample and the same
+block (`tests/st_drv_test.c`). The driver is called this way:
 
 - at load, as the game's boot does: install the Timer A handler, then stop
   all;

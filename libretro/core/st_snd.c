@@ -11,7 +11,10 @@
  *
  * The machine: the 68000 host (snd_host.c) with the driver and samples at
  * their Atari ST addresses in its RAM, the YM2149 at $ff8800 and the MFP at
- * $fffa00 (st_chips.cpp).
+ * $fffa00 (st_chips.cpp). Or, with the native driver (Sound Driver =
+ * Native), the driver's port to C (st_drv.c) on the same block of memory
+ * and the same chips, through the same bus: the same output, sample for
+ * sample, and the same save states.
  */
 
 #include <string.h>
@@ -21,6 +24,7 @@
 #include "unzip.h"
 #include "snd_host.h"
 #include "st_chips.h"
+#include "st_drv.h"
 #include "amiga_snd.h"
 #include "st_snd.h"
 #include "data_st_manifest.h"
@@ -106,10 +110,33 @@ io_write16(U32 a, U16 v)
 
 static const snd_host_io_t st_io = { io_read16, io_write16, io_write8 };
 
+static bool native = true;             /* the port to C, not the 68000 */
+static U8 drv_ram[DRV_SIZE];           /* the native driver's block */
+static st_drv_t drv = { drv_ram, sound_bin + DRV_SIZE, &st_io };
+
+/* the driver's block, wherever it runs */
+static U8 *
+block(void)
+{
+   return native ? drv_ram : snd_host_ram() + DRV_BASE;
+}
+
 static U8
 peek8(U32 a)
 {
-   return snd_host_ram()[a];
+   return block()[a - DRV_BASE];
+}
+
+/* the 68000 host with the driver installed, its block as given */
+static bool
+host_setup(const U8 *blk)
+{
+   U8 *ram;
+   snd_host_reset(&st_io);
+   ram = snd_host_ram();
+   memcpy(ram + DRV_BASE, blk, DRV_SIZE);
+   memcpy(ram + SMP_BASE, sound_bin + DRV_SIZE, SMP_END - SMP_BASE);
+   return snd_host_call(INIT, 0, 0);
 }
 
 /*
@@ -119,28 +146,69 @@ peek8(U32 a)
 static bool
 machine_reset(void)
 {
-   U8 *ram;
-   snd_host_reset(&st_io);
-   ram = snd_host_ram();
-   memcpy(ram + DRV_BASE, sound_bin, DRV_SIZE);
-   memcpy(ram + SMP_BASE, sound_bin + DRV_SIZE, SMP_END - SMP_BASE);
    st_chips_reset(RATE);
    countdown = PER_TICK;
-   return snd_host_call(INIT, 0, 0) && snd_host_call(STOP, 0, 0);
+   if (native)
+   {
+      memcpy(drv_ram, sound_bin, DRV_SIZE);
+      st_drv_init(&drv);
+      st_drv_stop(&drv);
+      return true;
+   }
+   return host_setup(sound_bin) && snd_host_call(STOP, 0, 0);
 }
 
 static void
 driver_play(U8 id, U8 d1)
 {
-   if (ready && !snd_host_call(PLAY, id, d1))
+   if (ready && native)
+      st_drv_play(&drv, id, d1);
+   else if (ready && !snd_host_call(PLAY, id, d1))
       ready = false;
 }
 
 static void
 driver_stop(void)
 {
-   if (ready && !snd_host_call(STOP, 0, 0))
+   if (ready && native)
+      st_drv_stop(&drv);
+   else if (ready && !snd_host_call(STOP, 0, 0))
       ready = false;
+}
+
+static void
+driver_tick(void)
+{
+   if (native)
+      st_drv_tick(&drv);
+   else if (!snd_host_call(TICK, 0, 0))
+      ready = false;
+}
+
+static void
+driver_timer_a(void)
+{
+   if (native)
+      st_drv_timer_a(&drv);
+   else if (!snd_host_interrupt(TIMER_A))
+      ready = false;
+}
+
+/* Sound Driver: the block moves between the two, so a switch keeps playing
+   where it was; the chips stay as they are */
+void
+st_snd_set_native(bool on)
+{
+   if (on == native)
+      return;
+   if (active && ready)
+   {
+      if (on)
+         memcpy(drv_ram, snd_host_ram() + DRV_BASE, DRV_SIZE);
+      else if (!host_setup(drv_ram))
+         ready = false;
+   }
+   native = on;
 }
 
 /*
@@ -352,14 +420,12 @@ st_snd_mix(S16 *stream, int frames, S32 vol, S32 full, bool mute)
          if (--countdown == 0)
          {
             countdown = PER_TICK;
-            if (!snd_host_call(TICK, 0, 0))
-               ready = false;
+            driver_tick();
          }
          if (ready && st_mfp_timer_a())
          {
             st_ym_inside_irq(1);
-            if (!snd_host_interrupt(TIMER_A))
-               ready = false;
+            driver_timer_a();
             st_ym_inside_irq(0);
          }
       }
@@ -394,7 +460,7 @@ st_snd_serialize(serial_t *s)
       s->failed = TRUE;   /* not expected: AtariAudio's objects grew */
       return;
    }
-   serial_bytes(s, active ? snd_host_ram() + DRV_BASE : scratch, DRV_SIZE);
+   serial_bytes(s, active ? block() : scratch, DRV_SIZE);
    if (active && s->saving)
       st_chips_save(chips);
    serial_bytes(s, chips, n);

@@ -104,7 +104,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "xrick_sound_driver",
       "Sound Driver",
       NULL,
-      "How the Amiga version's sound driver runs. 'Native': its port to C. 'Emulated 68000': the driver itself, run on an emulated 68000. Both give the same sound, sample for sample, and the same save states. Applies at once.",
+      "How the original release's sound driver runs (Atari ST driver, Amiga version). 'Native': its port to C. 'Emulated 68000': the driver itself, run on an emulated 68000. Both give the same sound, sample for sample, and the same save states. Applies at once.",
       NULL,
       NULL,
       {

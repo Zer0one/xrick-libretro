@@ -36,6 +36,9 @@
       and MFP), on the same 68000 host as the Amiga driver; its data is a new
       member of `data.zip` (`st_sound.bin`), the WAVs stay the fallback; sound
       in save states.
+- [x] The driver ported to C (`st_drv.c`) on the same YM2149 and MFP,
+      the 68000 kept as Emulated 68000; the same output sample for sample
+      (`tests/st_drv_test.c`).
 - [ ] Check in RetroArch and in game, by ear, against the Atari ST release
       in Hatari. The same method as for PUAE (above) applies.
 

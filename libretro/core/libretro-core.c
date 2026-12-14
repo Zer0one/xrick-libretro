@@ -405,7 +405,7 @@ static void update_variables(bool startup)
    amiga_snd_set_separation(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
          !string_is_empty(var.value) ? (unsigned)atoi(var.value) : 100);
 
-   /* Sound Driver: the Amiga driver's port to C or the driver on the 68000;
+   /* Sound Driver: the drivers' port to C or the drivers on the 68000;
     * the same sound, applied at once */
    var.key   = "xrick_sound_driver";
    var.value = NULL;
@@ -413,6 +413,7 @@ static void update_variables(bool startup)
       bool native = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
             !string_is_empty(var.value) && string_is_equal(var.value, "emulated"));
       amiga_snd_set_native(native);
+      st_snd_set_native(native);
    }
 
    /* Check if cheat settings have changed */
