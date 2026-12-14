@@ -7,6 +7,15 @@ libretro/xrick-libretro at fcfde36.
 
 ### Added
 
+- The Amiga sound driver ported to C (`libretro/core/amiga_drv.c`),
+  routine for routine: it keeps its state in the driver's own block of
+  memory, in its format, and writes Paula's registers in the same order. The
+  new Sound Driver option chooses Native (the default) or Emulated 68000 (the
+  driver itself on Musashi, as before) and applies at once; the two give the
+  same output sample for sample and the same save states, so the state
+  version does not change. `tests/amiga_drv_test.c` checks that against the
+  68000 in `make test`, and one more save-state run uses Emulated 68000; its
+  run digest is the native run's.
 - More Amiga dumps load as content, each with its own driver: the MicroStyle
   re-releases (SPS 2294 and 2372, No-Intro "Level Select (Alt)" and
   "Unlimited Lives (Alt 2)"), the Kixx re-release (SPS 3042, disk 1), and

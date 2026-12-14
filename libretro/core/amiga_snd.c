@@ -12,7 +12,10 @@
  *           the others, game over, the special bonus end and entity 7
  *
  * The machine: the 68000 host (snd_host.c) with the driver and samples at
- * their Amiga addresses in its RAM, and Paula.
+ * their Amiga addresses in its RAM, and Paula. Or, with the native driver
+ * (Sound Driver = Native), the driver's port to C (amiga_drv.c) on the same
+ * block of memory and the same Paula: the same output, sample for sample,
+ * and the same save states.
  */
 
 #include <stdlib.h>
@@ -24,6 +27,7 @@
 #include "unzip.h"
 #include "snd_host.h"
 #include "paula.h"
+#include "amiga_drv.h"
 #include "amiga_snd.h"
 #include "st_snd.h"
 #include "data_amiga_manifest.h"
@@ -60,6 +64,9 @@ static paula_t paula;
 static U32 countdown;                  /* samples to the next tick */
 static S32 sep = 100;
 static U8 sound_bin[SOUND_SIZE];       /* data.amiga.zip's member */
+static bool native = true;             /* the port to C, not the 68000 */
+static U8 drv_ram[DRV_END - DRV_BASE]; /* the native driver's block */
+static amiga_drv_t drv = { drv_ram, sound_bin + (DRV_END - DRV_BASE), &paula };
 static amiga_sound_t sounds[NIDS];
 static U8 placeholder;
 
@@ -86,13 +93,34 @@ static U16
 chip_word(void *user, U32 a)
 {
    (void)user;
+   if (native)
+      return (U16)(amiga_drv_peek(&drv, a & ~1u) << 8 | amiga_drv_peek(&drv, a | 1u));
    return snd_host_peek16(a & (SND_HOST_RAM_SIZE - 2));
+}
+
+/* the driver's block, wherever it runs */
+static U8 *
+block(void)
+{
+   return native ? drv_ram : snd_host_ram() + DRV_BASE;
 }
 
 static U8
 peek8(U32 a)
 {
-   return snd_host_ram()[a];
+   return block()[a - DRV_BASE];
+}
+
+/* the 68000 host with the driver installed, its block as given */
+static bool
+host_setup(const U8 *blk)
+{
+   U8 *chip;
+   snd_host_reset(&amiga_io);
+   chip = snd_host_ram();
+   memcpy(chip + DRV_BASE, blk, DRV_END - DRV_BASE);
+   memcpy(chip + SMP_BASE, sound_bin + (DRV_END - DRV_BASE), SMP_END - SMP_BASE);
+   return snd_host_call(SET_VECTOR, 0, 0);
 }
 
 /*
@@ -102,28 +130,68 @@ peek8(U32 a)
 static bool
 machine_reset(void)
 {
-   U8 *chip;
-   snd_host_reset(&amiga_io);
-   chip = snd_host_ram();
-   memcpy(chip + DRV_BASE, sound_bin, DRV_END - DRV_BASE);
-   memcpy(chip + SMP_BASE, sound_bin + (DRV_END - DRV_BASE), SMP_END - SMP_BASE);
    paula_reset(&paula, RATE);
    countdown = PER_TICK;
-   return snd_host_call(SET_VECTOR, 0, 0) && snd_host_call(STOP, 0, 0);
+   if (native)
+   {
+      memcpy(drv_ram, sound_bin, DRV_END - DRV_BASE);
+      amiga_drv_stop(&drv);
+      return true;
+   }
+   return host_setup(sound_bin) && snd_host_call(STOP, 0, 0);
 }
 
 static void
 driver_play(U8 id, U8 d1)
 {
-   if (ready && !snd_host_call(PLAY, id, d1))
+   if (ready && native)
+      amiga_drv_play(&drv, id, d1);
+   else if (ready && !snd_host_call(PLAY, id, d1))
       ready = false;
 }
 
 static void
 driver_stop(void)
 {
-   if (ready && !snd_host_call(STOP, 0, 0))
+   if (ready && native)
+      amiga_drv_stop(&drv);
+   else if (ready && !snd_host_call(STOP, 0, 0))
       ready = false;
+}
+
+static void
+driver_tick(void)
+{
+   if (native)
+      amiga_drv_tick(&drv);
+   else if (!snd_host_call(TICK, 0, 0))
+      ready = false;
+}
+
+static void
+driver_interrupt(void)
+{
+   if (native)
+      amiga_drv_interrupt(&drv);
+   else if (!snd_host_interrupt(LEVEL4))
+      ready = false;
+}
+
+/* Sound Driver: the block moves between the two, so a switch keeps playing
+   where it was */
+void
+amiga_snd_set_native(bool on)
+{
+   if (on == native)
+      return;
+   if (active && ready)
+   {
+      if (on)
+         memcpy(drv_ram, snd_host_ram() + DRV_BASE, DRV_END - DRV_BASE);
+      else if (!host_setup(drv_ram))
+         ready = false;
+   }
+   native = on;
 }
 
 /*
@@ -357,12 +425,10 @@ amiga_snd_mix(S16 *stream, int frames, S32 vol, S32 full, bool mute)
          if (--countdown == 0)
          {
             countdown = PER_TICK;
-            if (!snd_host_call(TICK, 0, 0))
-               ready = false;
+            driver_tick();
          }
          for (k = 0; ready && k < 4 && paula_irq(&paula); k++)
-            if (!snd_host_interrupt(LEVEL4))
-               ready = false;
+            driver_interrupt();
          paula_render(&paula, chip_word, NULL, &l, &r);
       }
       /* each side keeps (100 + sep) / 200 of itself and takes the rest from
@@ -403,7 +469,7 @@ amiga_snd_serialize(serial_t *s)
       return;
    }
    /* the 68000's RAM is the Atari ST driver's while that one plays */
-   serial_bytes(s, active ? snd_host_ram() + DRV_BASE : scratch, DRV_END - DRV_BASE);
+   serial_bytes(s, active ? block() : scratch, DRV_END - DRV_BASE);
    for (c = 0; c < 4; c++)
    {
       paula_channel *ch = &paula.ch[c];

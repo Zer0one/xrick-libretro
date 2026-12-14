@@ -10,6 +10,9 @@
       states; `data.amiga.zip` holds only the driver and samples.
 - [x] The Amiga release's colours in the Amiga version (the Atari ST
       palette at the Amiga's 12-bit precision).
+- [x] The driver ported to C (`amiga_drv.c`), the 68000 kept as the
+      Sound Driver option's Emulated 68000; the same output sample for
+      sample (`tests/amiga_drv_test.c`).
 - [ ] Check in RetroArch and in game, by ear, against the Amiga release in
       PUAE.
       Method to reuse from xrick2-libretro: play each effect from the same

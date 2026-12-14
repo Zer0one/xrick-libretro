@@ -28,10 +28,23 @@ load; a package that fails then runs the Atari ST version with a message.
 
 ## How the Amiga version plays it
 
-`libretro/core/amiga_snd.c` puts the driver and samples at their Amiga
-addresses in the RAM of a 68000 (Musashi, `deps/musashi`, run by
-`libretro/core/snd_host.c`) with a model of Paula (`libretro/core/paula.c`,
-from xrick2-libretro), and runs the driver unmodified, in real time:
+`libretro/core/amiga_snd.c` runs the driver with a model of Paula
+(`libretro/core/paula.c`, from xrick2-libretro), in real time, in one of two
+ways (the Sound Driver option, applied at once):
+
+- Native (the default): the driver ported to C, `libretro/core/amiga_drv.c`.
+  Each of its routines is one of the driver's, read on its code; it keeps the
+  driver's variables in a copy of the driver's block, at the same addresses
+  and in the same format, reads the tables and samples there, and writes
+  Paula's registers in the same order;
+- Emulated 68000: the driver and samples at their Amiga addresses in the RAM
+  of a 68000 (Musashi, `deps/musashi`, run by `libretro/core/snd_host.c`),
+  the driver unmodified.
+
+The two give the same output sample for sample and leave the same block, so
+a save state from one loads in the other and a switch while playing goes on
+where it was (`tests/amiga_drv_test.c` checks this against the 68000). The
+driver is called the same way in both:
 
 - at load, as the game's boot does: install the audio interrupt handler,
   then stop all;

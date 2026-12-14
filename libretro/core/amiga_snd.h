@@ -1,7 +1,7 @@
 /*
  * The Amiga version's sound (Game Version = Amiga): the Amiga release's own
- * sound driver, run unmodified on a 68000 (Musashi, deps/musashi) with a model
- * of Paula (paula.c), in real time.
+ * sound driver, ported to C (amiga_drv.c) or run unmodified on a 68000
+ * (Musashi, deps/musashi), with a model of Paula (paula.c), in real time.
  *
  * data.amiga.zip holds the driver and its samples as they sit in the Amiga's
  * chip RAM (amiga_sound.bin). The engine's sound calls become calls to the
@@ -62,6 +62,10 @@ bool amiga_snd_select_data(const U8 *bin);
 bool amiga_snd_active(void);
 /* Amiga Stereo Separation, 0-100 (100: the Amiga's own) */
 void amiga_snd_set_separation(unsigned percent);
+/* Sound Driver: true (the default) runs the driver's port to C
+   (amiga_drv.c), false the driver itself on the 68000 host; either may be
+   chosen at any time */
+void amiga_snd_set_native(bool on);
 
 /* For soundplay.c, only while amiga_snd_active(): */
 sound_t *amiga_snd_load(const char *name);

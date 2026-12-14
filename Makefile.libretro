@@ -573,6 +573,7 @@ endif
 TEST_BIN := build/savestate_test
 DISK_TEST_BIN := build/st_disk_test
 AMIGA_DISK_TEST_BIN := build/amiga_disk_test
+AMIGA_DRV_TEST_BIN := build/amiga_drv_test
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
 PYTHON ?= python3
@@ -589,7 +590,14 @@ $(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libre
 	@mkdir -p $(dir $@)
 	$(CC) -O2 -Wall -Wextra -I$(CORE_DIR)/libretro/core -o $@ $<
 
-test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN)
+$(AMIGA_DRV_TEST_BIN): tests/amiga_drv_test.c libretro/core/amiga_drv.c libretro/core/amiga_drv.h libretro/core/paula.c libretro/core/paula.h libretro/core/snd_host.c libretro/core/snd_host.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -Wall -Wextra -Wno-unused-variable $(INCFLAGS) -o $@ $< libretro/core/amiga_drv.c libretro/core/paula.c libretro/core/snd_host.c $(DEPS_DIR)/musashi/m68kcpu.c $(DEPS_DIR)/musashi/m68kops.c $(DEPS_DIR)/musashi/softfloat/softfloat.c
+
+test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN) $(AMIGA_DRV_TEST_BIN)
+	@echo "== Amiga sound driver: the port to C against the 68000"
+	$(PYTHON) -c "import zipfile; open('build/amiga_sound.bin', 'wb').write(zipfile.ZipFile('data.amiga.zip').read('amiga_sound.bin'))"
+	$(AMIGA_DRV_TEST_BIN) build/amiga_sound.bin
 	@echo "== Atari ST disk reader"
 	$(DISK_TEST_BIN) $(XRICK_TEST_DISK)
 	@echo "== Amiga disk reader"
@@ -607,6 +615,8 @@ test: $(TARGET) $(TEST_BIN) $(DISK_TEST_BIN) $(AMIGA_DISK_TEST_BIN)
 	XRICK_TEST_FOREIGN=build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Atari ST driver, ST-style controls (Modern Controls disabled)"
 	XRICK_TEST_OPTIONS=xrick_modern_controls=disabled $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+	@echo "== Amiga driver on the 68000 (Sound Driver = Emulated 68000)"
+	XRICK_VERSION=amiga XRICK_TEST_PALETTE=amiga XRICK_TEST_OPTIONS=xrick_sound_driver=emulated $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 	@echo "== Amiga driver, D-Pad Up Jumps disabled"
 	XRICK_VERSION=amiga XRICK_TEST_PALETTE=amiga XRICK_TEST_OPTIONS=xrick_dpad_up_jumps=disabled $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
 ifneq ($(XRICK_TEST_DISK),)

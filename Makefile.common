@@ -51,6 +51,7 @@ SOURCES_C := \
 	$(CORE_DIR)/src/dat_snd.c \
 	$(CORE_DIR)/libretro/core/soundplay.c \
 	$(CORE_DIR)/libretro/core/amiga_snd.c \
+	$(CORE_DIR)/libretro/core/amiga_drv.c \
 	$(CORE_DIR)/libretro/core/st_snd.c \
 	$(CORE_DIR)/libretro/core/st_disk.c \
 	$(CORE_DIR)/libretro/core/amiga_disk.c \
