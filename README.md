@@ -57,7 +57,9 @@ of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
 accepted only when the driver it gives matches the package's exactly. An
 image that is refused,
-or a zip holding one, gets a message and does not load. An MS-DOS disk's
+or a zip holding one, gets a message and does not load. So does a flux or
+HxC image (`.scp`, `.hfe`, `.mfm`, KryoFlux `.raw`, `.hxcstream`), or a zip
+whose only disk images are such, which the core does not read. An MS-DOS disk's
 programs are decrypted as its loader `RICK.COM` does and unpacked as their
 EXEPACK stub does, and accepted only when they match one of the two builds
 exactly. See `docs/DATA_PACKAGE.md`, "Disk images".

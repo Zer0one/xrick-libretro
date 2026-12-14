@@ -194,6 +194,22 @@ static bool image_extension(const char *path)
       string_is_equal_noncase(ext, "ipf") || pc_disk_extension(ext);
 }
 
+/* disk image formats the core does not read (flux dumps, HxC images): such
+ * content is refused with a message rather than taken for a data.zip */
+static bool unread_extension(const char *path)
+{
+   static const char *const exts[] = { "scp", "hfe", "mfm", "raw", "hxcstream" };
+   const char *ext = path_get_extension(path);
+   unsigned i;
+   for (i = 0; i < sizeof(exts) / sizeof(exts[0]); i++)
+      if (string_is_equal_noncase(ext, exts[i]))
+         return true;
+   return false;
+}
+
+/* a zip of content holds a member in a format the core does not read */
+static bool disk_unread_named = false;
+
 static int disk_from_image(const unsigned char *buf, size_t len);
 
 /* an IPF image, through the user's capsimg in the system directory (ipf.h,
@@ -272,6 +288,8 @@ static int disk_from_zip(const char *path)
          break;
       if (image_extension(name))
          disk_image_named = true;
+      else if (unread_extension(name))
+         disk_unread_named = true;
       if (!info.uncompressed_size || info.uncompressed_size > DISK_MAX_SIZE)
          continue;
       if (!(buf = (unsigned char *)malloc(info.uncompressed_size)))
@@ -886,6 +904,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
    data_path[0] = '\0';
    disk_image_named   = false;
+   disk_unread_named  = false;
    disk_message_shown = false;
    pc_disk_free(&pc_disk);
    disk_kind   = info ? disk_from_content(info->path) : DISK_NONE;
@@ -898,6 +917,11 @@ bool retro_load_game(const struct retro_game_info *info)
       {
          if (!disk_message_shown)
             show_message("Not an image of a Rick Dangerous disk this core can read");
+         goto error;
+      }
+      if (unread_extension(info->path) || disk_unread_named)
+      {
+         show_message("Disk image format not supported (flux or HxC): use an .st, .msa, .stx, .adf, .ipf, .img, .ima or .td0 image");
          goto error;
       }
    }
