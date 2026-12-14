@@ -595,7 +595,7 @@ $(AMIGA_DISK_TEST_BIN): tests/amiga_disk_test.c libretro/core/amiga_disk.c libre
 
 $(AMIGA_DRV_TEST_BIN): tests/amiga_drv_test.c libretro/core/amiga_drv.c libretro/core/amiga_drv.h libretro/core/paula.c libretro/core/paula.h libretro/core/snd_host.c libretro/core/snd_host.h
 	@mkdir -p $(dir $@)
-	$(CC) -O2 -Wall -Wextra -Wno-unused-variable $(INCFLAGS) -o $@ $< libretro/core/amiga_drv.c libretro/core/paula.c libretro/core/snd_host.c $(DEPS_DIR)/musashi/m68kcpu.c $(DEPS_DIR)/musashi/m68kops.c $(DEPS_DIR)/musashi/softfloat/softfloat.c
+	$(CC) -O2 -Wall -Wextra -Wno-unused-variable $(INCFLAGS) -o $@ $< libretro/core/amiga_drv.c libretro/core/paula.c libretro/core/snd_host.c $(DEPS_DIR)/musashi/m68kcpu.c $(DEPS_DIR)/musashi/m68kops.c $(DEPS_DIR)/musashi/softfloat/softfloat.c -lm
 
 # the C sources as C, then the chips (C++) and the link
 $(ST_DRV_TEST_BIN): $(ST_DRV_TEST_C) $(ST_DRV_TEST_CXX) libretro/core/st_drv.h libretro/core/st_chips.h libretro/core/snd_host.h
