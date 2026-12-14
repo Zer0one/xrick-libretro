@@ -570,6 +570,11 @@ endif
 # disk> and XRICK_TEST_ADF=<ADF of the original Amiga disk> (not in CI) add a
 # check of that image and a run with it as content and an empty system
 # directory; its run digest should be the Atari ST (or Amiga) driver run's.
+# With data.pc.zip in the tree, the MS-DOS version runs with each card
+# (CGA, EGA, Tandy), each refusing the others' states and the engine's, and
+# the engine refuses its states. XRICK_TEST_PC_DISK=<an MS-DOS disk image of
+# the game> (not in CI) adds runs with it as content and an empty system
+# directory; their digests should be the EGA and Tandy runs'.
 TEST_BIN := build/savestate_test
 DISK_TEST_BIN := build/st_disk_test
 AMIGA_DISK_TEST_BIN := build/amiga_disk_test
@@ -579,6 +584,7 @@ ST_DRV_TEST_C := tests/st_drv_test.c libretro/core/st_drv.c libretro/core/snd_ho
 ST_DRV_TEST_CXX := libretro/core/st_chips.cpp $(DEPS_DIR)/atariaudio/ym2149c.cpp $(DEPS_DIR)/atariaudio/Mk68901.cpp
 TEST_SYSTEM := build/test_system
 TEST_SYSTEM_WAV := build/test_system_wav
+TEST_SYSTEM_PC := build/test_system_pc
 PYTHON ?= python3
 
 $(TEST_BIN): tests/savestate_test.c
@@ -640,6 +646,25 @@ endif
 ifneq ($(XRICK_TEST_ADF),)
 	@echo "== Amiga ADF as content, empty system directory"
 	XRICK_TEST_PALETTE=amiga XRICK_TEST_CONTENT=$(XRICK_TEST_ADF) XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_st_wav.bin $(TEST_BIN) ./$(TARGET) build/test_system_empty
+endif
+ifneq ($(wildcard data.pc.zip),)
+	@echo "== MS-DOS version: data.pc.zip and the manifest"
+	$(PYTHON) tools/make_data_pc_zip.py --check
+	@mkdir -p $(TEST_SYSTEM_PC)/xrick
+	cp data.zip data.pc.zip $(TEST_SYSTEM_PC)/xrick/
+	@echo "== MS-DOS version, CGA"
+	XRICK_VERSION=msdos XRICK_TEST_OPTIONS=xrick_msdos_graphics=cga XRICK_TEST_FOREIGN=build/state_st_driver.bin,build/state_amiga.bin XRICK_TEST_EXPORT=build/state_pc_cga.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_PC)
+	@echo "== MS-DOS version, EGA"
+	XRICK_VERSION=msdos XRICK_TEST_OPTIONS=xrick_msdos_graphics=ega XRICK_TEST_FOREIGN=build/state_pc_cga.bin,build/state_st_driver.bin XRICK_TEST_EXPORT=build/state_pc_ega.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_PC)
+	@echo "== MS-DOS version, Tandy"
+	XRICK_VERSION=msdos XRICK_TEST_OPTIONS=xrick_msdos_graphics=tandy XRICK_TEST_FOREIGN=build/state_pc_cga.bin,build/state_pc_ega.bin XRICK_TEST_EXPORT=build/state_pc_tnd.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM_PC)
+	@echo "== Atari ST driver, refusing the MS-DOS version's states"
+	XRICK_TEST_FOREIGN=build/state_pc_cga.bin,build/state_pc_tnd.bin $(TEST_BIN) ./$(TARGET) $(TEST_SYSTEM)
+endif
+ifneq ($(XRICK_TEST_PC_DISK),)
+	@echo "== MS-DOS disk image as content, empty system directory"
+	XRICK_TEST_CONTENT="$(XRICK_TEST_PC_DISK)" XRICK_TEST_OPTIONS=xrick_msdos_graphics=ega XRICK_TEST_FOREIGN=build/state_st_driver.bin $(TEST_BIN) ./$(TARGET) build/test_system_empty
+	XRICK_TEST_CONTENT="$(XRICK_TEST_PC_DISK)" XRICK_TEST_OPTIONS=xrick_msdos_graphics=tandy $(TEST_BIN) ./$(TARGET) build/test_system_empty
 endif
 
 clean:

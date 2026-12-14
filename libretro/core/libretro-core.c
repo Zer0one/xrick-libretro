@@ -23,6 +23,9 @@
 #include "ipf.h"
 #include "unzip.h"
 #include "data_st_manifest.h"
+#include "data_pc_manifest.h"
+#include "pc_host.h"
+#include "pc_disk.h"
 
 /* xrick-libretro: the reference's version followed by the source revision,
    which Makefile.libretro passes as GIT_VERSION; other build systems keep the
@@ -110,15 +113,45 @@ bool libretro_supports_bitmasks = false;
 static bool pixel_format_ok        = false;
 
 /* Game Version (an addition): Amiga is listed only when a valid
- * data.amiga.zip is in the system directory; Atari ST is the default */
+ * data.amiga.zip is in the system directory, MS-DOS only when a valid
+ * data.pc.zip is; Atari ST is the default */
 static bool amiga_listed = false;
+static bool msdos_listed = false;
+
+/* xrick-libretro: the MS-DOS version (ROADMAP, "MS-DOS version"): the MS-DOS
+ * release's own program, translated into C (libretro/pc), on a PC model
+ * (pc_host.c) instead of the engine; chosen on load */
+static bool pc_on = false;
+static uint16_t pc_frame[320 * 200];
+#define PC_SAMPLES_PER_FRAME (PC_HOST_RATE / 60)
+static int16_t pc_audio[PC_SAMPLES_PER_FRAME * 2];
+extern void retro_pc_keys(uint8_t down[128]);
+
+static struct retro_input_descriptor input_descriptors_pc[] = {
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,   "Left (Z)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,     "Up (O)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,   "Down (K)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT,  "Right (X)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,      "Fire (Space)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,      "Fire (Space)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,      "Fire (Space)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,      "Fire (Space)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START,  "Pause (P)" },
+   { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Esc" },
+   { 0 },
+};
 
 /* xrick-libretro: the content is an image of an original disk: the Atari
  * ST one (st_disk.h) plays the Atari ST version, the Amiga one (amiga_disk.h)
  * the Amiga version, each with the driver taken from it and no package in
  * the system directory (the rest of the game is compiled in); Game Version
  * is hidden */
-enum { DISK_NONE, DISK_ST, DISK_AMIGA };
+enum { DISK_NONE, DISK_ST, DISK_AMIGA, DISK_PC };
+/* the MS-DOS disk's programs (DISK_PC), as plain EXEs (pc_disk.c) */
+static pc_disk_t pc_disk;
+/* the engine was started (not with an MS-DOS disk, which needs only the
+ * MS-DOS program) */
+static bool engine_started = false;
 static int disk_kind = DISK_NONE;
 static bool disk_loaded = false;
 static unsigned char disk_sound[AMIGA_DISK_SOUND_SIZE > ST_DISK_SOUND_SIZE ?
@@ -140,7 +173,7 @@ static bool image_extension(const char *path)
    const char *ext = path_get_extension(path);
    return string_is_equal_noncase(ext, "st") || string_is_equal_noncase(ext, "msa") ||
       string_is_equal_noncase(ext, "stx") || string_is_equal_noncase(ext, "adf") ||
-      string_is_equal_noncase(ext, "ipf");
+      string_is_equal_noncase(ext, "ipf") || pc_disk_extension(ext);
 }
 
 static int disk_from_image(const unsigned char *buf, size_t len);
@@ -176,6 +209,11 @@ static int disk_from_image(const unsigned char *buf, size_t len)
 {
    if (ipf_is_ipf(buf, len))
       return disk_from_ipf(buf, len);
+   if (!pc_disk.exe[0] && pc_disk_read(buf, len, &pc_disk))
+   {
+      disk_format = pc_disk.format;
+      return DISK_PC;
+   }
    switch (amiga_disk_extract(buf, len, disk_sound))
    {
       case AMIGA_DISK_ORIGINAL:
@@ -258,21 +296,82 @@ static void amiga_zip_path(char *path, size_t size, const char *system_dir)
    fill_pathname_join_special_ext(path, system_dir, "xrick", "data.amiga", ".zip", size);
 }
 
+static void pc_zip_path(char *path, size_t size, const char *system_dir)
+{
+   path[0] = '\0';
+   fill_pathname_join_special_ext(path, system_dir, "xrick", "data.pc", ".zip", size);
+}
+
+/* data.pc.zip's members, by card (data_pc_manifest.h) */
+static const struct { const char *name; unsigned size, crc; } pc_members[3] = {
+   { XRICK_DATA_PC_CGA_NAME, XRICK_DATA_PC_CGA_SIZE, XRICK_DATA_PC_CGA_CRC },
+   { XRICK_DATA_PC_EGA_NAME, XRICK_DATA_PC_EGA_SIZE, XRICK_DATA_PC_EGA_CRC },
+   { XRICK_DATA_PC_TND_NAME, XRICK_DATA_PC_TND_SIZE, XRICK_DATA_PC_TND_CRC },
+};
+
+/* a member of data.pc.zip, checked against the manifest; buf NULL only
+ * checks that it is there */
+static bool pc_zip_member(const char *path, unsigned card, unsigned char *buf)
+{
+   unz_file_info info;
+   bool ok = false;
+   unzFile z = unzOpen(path);
+   if (z && unzLocateFile(z, pc_members[card].name, 1) == UNZ_OK
+         && unzGetCurrentFileInfo(z, &info, NULL, 0, NULL, 0, NULL, 0) == UNZ_OK
+         && info.uncompressed_size == pc_members[card].size
+         && info.crc == pc_members[card].crc)
+      /* the read is CRC-checked when the member is closed */
+      ok = !buf || (unzOpenCurrentFile(z) == UNZ_OK
+            && unzReadCurrentFile(z, buf, pc_members[card].size) == (int)pc_members[card].size
+            && unzCloseCurrentFile(z) == UNZ_OK);
+   if (z)
+      unzClose(z);
+   return ok;
+}
+
 static void setup_version_option(void)
 {
    static const struct retro_core_option_value end = { NULL, NULL };
+   static const struct retro_core_option_value amiga = { "amiga", "Amiga" };
+   static const struct retro_core_option_value msdos = { "msdos", "MS-DOS" };
    struct retro_core_option_v2_definition *d = &option_defs_us[0];
    const char *system_dir = NULL;
    char path[1024];
+   unsigned k = 1;
 
    amiga_listed = false;
+   msdos_listed = false;
    if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) && system_dir)
    {
       amiga_zip_path(path, sizeof(path), system_dir);
       amiga_listed = path_is_valid(path) && amiga_snd_present(path);
+      pc_zip_path(path, sizeof(path), system_dir);
+      msdos_listed = path_is_valid(path) && pc_zip_member(path, 0, NULL)
+            && pc_zip_member(path, 1, NULL);
    }
-   if (!amiga_listed)
-      d->values[1] = end;
+   if (amiga_listed)
+      d->values[k++] = amiga;
+   if (msdos_listed)
+      d->values[k++] = msdos;
+   d->values[k] = end;
+}
+
+/* MS-DOS Graphics: the card chosen (pc_host.h's order) */
+static unsigned msdos_card(void)
+{
+   struct retro_variable var = { "xrick_msdos_graphics", NULL };
+   if (!environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) || string_is_empty(var.value))
+      return PC_HOST_CGA;
+   return string_is_equal(var.value, "ega") ? PC_HOST_EGA :
+          string_is_equal(var.value, "tandy") ? PC_HOST_TANDY : PC_HOST_CGA;
+}
+
+/* the MS-DOS version is chosen (Game Version), and can be (no disk image) */
+static bool msdos_chosen(void)
+{
+   struct retro_variable var = { "xrick_game_version", NULL };
+   return !disk_loaded && msdos_listed && environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var)
+         && !string_is_empty(var.value) && string_is_equal(var.value, "msdos");
 }
 
 void retro_set_environment(retro_environment_t cb)
@@ -307,14 +406,33 @@ static bool update_option_display(void)
    bool modern = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
          !string_is_empty(var.value) && string_is_equal(var.value, "disabled"));
    struct retro_core_option_display d;
+   bool msdos = disk_kind == DISK_PC || msdos_chosen();
+   bool cga = msdos_card() == PC_HOST_CGA;
 
    d.key     = "xrick_dpad_up_jumps";
-   d.visible = modern;
+   d.visible = modern && !msdos;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Amiga Stereo Separation: shown only when Game Version lists Amiga, or
     * the content is the Amiga disk */
    d.key     = "xrick_amiga_stereo_separation";
-   d.visible = disk_loaded ? disk_kind == DISK_AMIGA : amiga_listed;
+   d.visible = !msdos && (disk_loaded ? disk_kind == DISK_AMIGA : amiga_listed);
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   /* the MS-DOS version: its options shown, the engine's hidden (its screen
+    * is never cropped, its program has its own controls and sound) */
+   d.key     = "xrick_msdos_graphics";
+   d.visible = msdos;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   d.key     = "xrick_cga_palette";
+   d.visible = msdos && cga;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   d.key     = "xrick_crop_borders";
+   d.visible = !msdos;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   d.key     = "xrick_modern_controls";
+   d.visible = !msdos;
+   environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
+   d.key     = "xrick_sound_driver";
+   d.visible = !msdos;
    environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &d);
    /* Game Version: a disk image decides it */
    d.key     = "xrick_game_version";
@@ -385,7 +503,13 @@ static void update_variables(bool startup)
    modern_controls = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
          !string_is_empty(var.value) && string_is_equal(var.value, "disabled"));
    input_set_modern_controls(modern_controls);
-   if (descriptors_modern != (int)modern_controls)
+   if (pc_on)
+   {
+      if (descriptors_modern != 2)
+         environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, input_descriptors_pc);
+      descriptors_modern = 2;
+   }
+   else if (descriptors_modern != (int)modern_controls)
    {
       environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
             modern_controls ? input_descriptors : input_descriptors_st);
@@ -414,6 +538,19 @@ static void update_variables(bool startup)
             !string_is_empty(var.value) && string_is_equal(var.value, "emulated"));
       amiga_snd_set_native(native);
       st_snd_set_native(native);
+   }
+
+   /* CGA Palette (MS-DOS version), applied at once */
+   var.key   = "xrick_cga_palette";
+   var.value = NULL;
+   {
+      static const char *const names[6] = { "0", "1", "0_low", "1_low", "5", "5_low" };
+      int opt = -1, i;
+      if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && !string_is_empty(var.value))
+         for (i = 0; i < 6; i++)
+            if (string_is_equal(var.value, names[i]))
+               opt = i;
+      pc_host_set_cga_palette(opt);
    }
 
    /* Check if cheat settings have changed */
@@ -488,6 +625,11 @@ static void hscores_decode(void)
 
 void retro_reset(void)
 {
+   if (pc_on)
+   {
+      pc_host_boot();
+      return;
+   }
    /* Back to the state retro_load_game() leaves behind, without reloading
     * the data files - a reset is not a reload. game_resetState() establishes
     * the same game_state and game_period that game_run() does. */
@@ -559,7 +701,7 @@ void retro_get_system_info(struct retro_system_info *info)
    info->library_name     = "xrick";
    /* xrick-libretro: with the source revision (see XRICK_LIBRARY_VERSION) */
    info->library_version  = XRICK_LIBRARY_VERSION;
-   info->valid_extensions = "*|zip|st|msa|stx|adf|ipf";
+   info->valid_extensions = "*|zip|st|msa|stx|adf|ipf|img|ima|td0";
    info->need_fullpath    = true;
    info->block_extract    = true;
 }
@@ -567,6 +709,19 @@ void retro_get_system_info(struct retro_system_info *info)
 void retro_get_system_av_info(struct retro_system_av_info *info)
 {
    memset(info, 0, sizeof(*info));
+
+   if (pc_on)
+   {
+      /* the MS-DOS program's whole 320x200 screen, never cropped, 4:3 */
+      info->timing.fps            = (double)pc_host_fps();
+      info->timing.sample_rate    = (double)PC_HOST_RATE;
+      info->geometry.base_width   = 320;
+      info->geometry.base_height  = 200;
+      info->geometry.max_width    = retrow;
+      info->geometry.max_height   = retroh;
+      info->geometry.aspect_ratio = 4.0 / 3.0;
+      return;
+   }
 
    info->timing.fps               = (double)XRICK_FPS;
    info->timing.sample_rate       = (double)XRICK_SAMPLE_RATE;
@@ -608,6 +763,34 @@ extern void syssnd_mix(int16_t *stream, int frames);
 extern void syssnd_stopall(void);
 
 
+/* one frame of the MS-DOS version */
+static void pc_run(void)
+{
+   uint8_t down[128];
+   unsigned n, i;
+   const int16_t *a;
+
+   retro_pc_keys(down);
+   pc_host_keys(down);
+   pc_host_frame(pc_frame);
+   a = pc_host_audio(&n);
+   if (n > PC_SAMPLES_PER_FRAME)
+      n = PC_SAMPLES_PER_FRAME;
+   for (i = 0; i < PC_SAMPLES_PER_FRAME; i++)    /* mono to stereo */
+      pc_audio[2 * i] = pc_audio[2 * i + 1] = i < n ? a[i] : 0;
+   audio_batch_cb(pc_audio, PC_SAMPLES_PER_FRAME);
+#if PIXEL_BYTES == 1
+   video_cb(pc_frame, 320, 200, 320 * 2);
+#else
+   for (i = 0; i < 320 * 200; i++)
+   {
+      uint16_t c = pc_frame[i];
+      Retro_Screen[i] = ((uint32_t)(c >> 11) << 19) | ((uint32_t)((c >> 5) & 63) << 10) | ((uint32_t)(c & 31) << 3);
+   }
+   video_cb(Retro_Screen, 320, 200, 320 * 4);
+#endif
+}
+
 void retro_run(void)
 {
    bool updated = false;
@@ -615,6 +798,12 @@ void retro_run(void)
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) 
          && updated)
       update_variables(false);
+
+   if (pc_on)
+   {
+      pc_run();
+      return;
+   }
 
    if (retro_cheat_pending)
    {
@@ -674,6 +863,7 @@ bool retro_load_game(const struct retro_game_info *info)
    data_path[0] = '\0';
    disk_image_named   = false;
    disk_message_shown = false;
+   pc_disk_free(&pc_disk);
    disk_kind   = info ? disk_from_content(info->path) : DISK_NONE;
    disk_loaded = disk_kind != DISK_NONE;
    if (!disk_loaded && info && !string_is_empty(info->path))
@@ -686,6 +876,31 @@ bool retro_load_game(const struct retro_game_info *info)
             show_message("Not an image of a Rick Dangerous disk this core can read");
          goto error;
       }
+   }
+   engine_started = false;
+   pc_on = false;
+   if (disk_kind == DISK_PC)
+   {
+      /* xrick-libretro: an MS-DOS disk, its own program for the card chosen;
+       * the engine (and data.zip) is not used */
+      char msg[160];
+      unsigned card = msdos_card();
+      if (!pc_disk.exe[card])
+      {
+         show_message("MS-DOS disk: no Tandy program (RICK.TND) on it, playing the CGA one");
+         card = PC_HOST_CGA;
+      }
+      msg[0] = '\0';
+      if (!pc_host_load((int)card, pc_disk.exe[card], pc_disk.size[card], msg, sizeof(msg)))
+      {
+         show_message(msg[0] ? msg : "MS-DOS disk: the program cannot be started");
+         pc_disk_free(&pc_disk);
+         goto error;
+      }
+      pc_on = true;
+      pc_host_boot();
+      update_variables(true);
+      return true;
    }
    if (info && !string_is_empty(info->path))
    {
@@ -802,6 +1017,34 @@ bool retro_load_game(const struct retro_game_info *info)
       goto error;
 
    game_run();
+   engine_started = true;
+
+   /* xrick-libretro: the MS-DOS version, chosen here like the Amiga one; it
+    * needs data.pc.zip, else the Atari ST version runs */
+   pc_on = false;
+   if (msdos_chosen())
+   {
+      /* the Tandy program is the largest */
+      static unsigned char exe[XRICK_DATA_PC_TND_SIZE];
+      char path[1024], msg[160];
+      unsigned card = msdos_card();
+      pc_zip_path(path, sizeof(path), RETRO_DIR);
+      if (card == PC_HOST_TANDY && !pc_zip_member(path, card, NULL))
+      {
+         show_message("MS-DOS version: no Tandy program in data.pc.zip, playing the CGA one");
+         card = PC_HOST_CGA;
+      }
+      msg[0] = '\0';
+      if (pc_zip_member(path, card, exe)
+            && pc_host_load((int)card, exe, pc_members[card].size, msg, sizeof(msg)))
+      {
+         pc_on = true;
+         pc_host_boot();
+         update_variables(false);
+      }
+      else
+         show_message(msg[0] ? msg : "MS-DOS version: system/xrick/data.pc.zip cannot be read, playing the Atari ST version");
+   }
 
    return true;
 
@@ -813,6 +1056,16 @@ void freedata(void);
 
 void retro_unload_game(void)
 {
+   pc_host_unload();
+   pc_disk_free(&pc_disk);
+   pc_on = false;
+   if (!engine_started)
+   {
+      disk_loaded = false;
+      disk_kind   = DISK_NONE;
+      return;
+   }
+   engine_started = false;
    freedata(); /* free cached data */
    amiga_snd_select(false, NULL);
    st_snd_select(false, NULL);
@@ -843,11 +1096,15 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info *info, 
 
 size_t retro_serialize_size(void)
 {
+   if (pc_on)
+      return pc_host_state_size();
    return (size_t)state_size();
 }
 
 bool retro_serialize(void *data_, size_t size)
 {
+   if (pc_on)
+      return data_ && pc_host_state_save(data_, size);
    if (!data_ || size < (size_t)state_size())
       return false;
    return state_save(data_, (uint32_t)size) == 0;
@@ -855,6 +1112,8 @@ bool retro_serialize(void *data_, size_t size)
 
 bool retro_unserialize(const void *data_, size_t size)
 {
+   if (pc_on)
+      return data_ && pc_host_state_load(data_, size);
    if (!data_ || size < (size_t)state_size())
       return false;
    return state_load(data_, (uint32_t)size) == 0;

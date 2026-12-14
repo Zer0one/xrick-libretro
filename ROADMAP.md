@@ -68,6 +68,49 @@
 - [ ] Optional: tools/extract_amiga_sound.py could read the ADF instead of a
       PUAE capture, with the same decoding.
 
+## MS-DOS version
+
+Plan approved by Andrea on 2026-12-14 (all of it: CGA, EGA and Tandy), as
+xrick2-libretro's phase 15: the MS-DOS release's own program, translated
+into C, runs in the core instead of the Atari ST engine (Game Version =
+MS-DOS); no MS-DOS mode on the Atari ST engine. Notes on the dumps:
+`.local/dos-analysis.md`.
+
+- [x] Analysis (read-only): two builds, r890807 (TOSEC .img/.td0, the 1995
+      Futura/Kixx re-release, eXoDOS) and r890804 (TDC "[b1]", TOSEC "[b]"),
+      the same once unpacked but for a copyright string; one program per
+      card, `RICK.CGA`, `RICK.EGA`, `RICK.TND`, encrypted by the loader
+      `RICK.COM` and packed with EXEPACK, all their data inside; keyboard
+      through int 9; PC speaker (CGA, EGA) and the Tandy 3-voice chip
+      (Tandy); no AdLib, no VGA mode.
+- [x] Step 1, tools: `tools/make_data_pc_zip.py` (disks 360K/720K, .td0,
+      zips, the decryption, EXEPACK, both builds checked; `data.pc.zip`
+      with the translated code zeroed) and `tools/make_pc_engine.py` (the
+      three programs into `libretro/pc/pc_program_<card>.c`, every byte of
+      each code segment translated; the 8086 decoder, emitter and
+      `cpu86.c` from xrick2-libretro).
+- [x] Step 2, host (`libretro/core/pc_host.c`, from xrick2-libretro's):
+      DOS/BIOS subset (memory blocks, int 9 vector, keys, video modes,
+      palette), PIT, keyboard, the retrace and the instruction rate per
+      frame; CGA mode 4 with the CGA Palette option; the PC speaker; Game
+      Version = MS-DOS and MS-DOS Graphics; RetroPad mapped to the game's
+      keys (D-Pad O/K/Z/X, A/B/X/Y Space, Start P, Select Esc) and the
+      keyboard passed through; screen 4:3, never cropped (the engine's
+      options hidden).
+- [x] Step 3, EGA mode 0Dh.
+- [ ] VGA (the EGA program at 70 Hz), if wanted.
+- [x] Step 4, Tandy: mode 8 and its palette; the NCR 8496 ported from
+      MAME's SN76496, BSD-3-Clause (Andrea's choice, 2026-12-14). The chip's
+      sound still to be compared with DOSBox's.
+- [x] Step 5b, an MS-DOS disk as content (360K/720K .img/.ima, .td0,
+      zipped; `libretro/core/pc_disk.c` decrypts and unpacks; both builds).
+- [x] Step 5a, `data.pc.zip` in the repository (data exception approved
+      by Andrea on 2026-12-14, text in `.local/AGENTS.draft.md` for
+      AGENTS.md). Without it `make test` skips the MS-DOS runs.
+- [x] Step 6, full-machine save states (card in the state, refused across
+      versions and cards); `make test` with each card and a disk as content.
+- [ ] Check in RetroArch and in game, against DOSBox.
+
 ## Build, tests and CI
 
 - [x] Save-state test (`make -f Makefile.libretro test`) for the three sound
@@ -78,6 +121,11 @@
       arm64/x86_64, Windows x86_64).
 - [x] First CI runs on GitHub, all five platforms green: run 48232798899
       (b9a5d7a) and 48233208991 (26968f6, with the Amiga palette check).
+- [x] CI only for a release tag (`v*` on `master`) or by hand, no longer on
+      every push or pull request (Andrea, 2026-12-14, as in
+      xrick2-libretro: Andrea says when to release).
+- [ ] Publication: GitHub releases and Libretro buildbot submission need
+      Andrea's explicit authorization, each time.
 
 ## Determinism
 
@@ -94,8 +142,3 @@
 - [x] D-Pad Up Jumps, ported from xrick2-libretro; enabled by default, as in
       the reference.
 - [ ] Windows CI: move from MSYS2 MINGW64 (deprecated) to UCRT64.
-- [x] CI only for a release tag (`v*` on `master`) or by hand, no longer on
-      every push or pull request (Andrea, 2026-12-14, as in
-      xrick2-libretro: Andrea says when to release).
-- [ ] Publication: GitHub releases and Libretro buildbot submission need
-      Andrea's explicit authorization, each time.

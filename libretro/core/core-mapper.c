@@ -477,3 +477,42 @@ pause:
    return 1;
 }
 
+
+/* xrick-libretro: the MS-DOS version (pc_host.c), the RetroPad and the
+ * keyboard as the PC's keys, by scan code. The MS-DOS program reads O, K,
+ * Z, X (up, down, left, right), Space (fire), P (pause), E and Esc; the
+ * D-Pad gives the four directions, B, A, Y and X fire, Start pauses and
+ * Select is Esc (which leaves the game for DOS: the program starts again) */
+void retro_pc_keys(uint8_t down[128])
+{
+   static const struct { unsigned id; uint8_t sc; } pad[] = {
+      { RETRO_DEVICE_ID_JOYPAD_UP, 0x18 }, { RETRO_DEVICE_ID_JOYPAD_DOWN, 0x25 },
+      { RETRO_DEVICE_ID_JOYPAD_LEFT, 0x2c }, { RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x2d },
+      { RETRO_DEVICE_ID_JOYPAD_B, 0x39 }, { RETRO_DEVICE_ID_JOYPAD_A, 0x39 },
+      { RETRO_DEVICE_ID_JOYPAD_Y, 0x39 }, { RETRO_DEVICE_ID_JOYPAD_X, 0x39 },
+      { RETRO_DEVICE_ID_JOYPAD_START, 0x19 }, { RETRO_DEVICE_ID_JOYPAD_SELECT, 0x01 }
+   };
+   static const struct { unsigned key; uint8_t sc; } kb[] = {
+      { RETROK_ESCAPE, 0x01 }, { RETROK_1, 0x02 }, { RETROK_2, 0x03 }, { RETROK_3, 0x04 },
+      { RETROK_4, 0x05 }, { RETROK_5, 0x06 }, { RETROK_6, 0x07 }, { RETROK_7, 0x08 },
+      { RETROK_8, 0x09 }, { RETROK_9, 0x0a }, { RETROK_0, 0x0b }, { RETROK_BACKSPACE, 0x0e },
+      { RETROK_q, 0x10 }, { RETROK_w, 0x11 }, { RETROK_e, 0x12 }, { RETROK_r, 0x13 },
+      { RETROK_t, 0x14 }, { RETROK_y, 0x15 }, { RETROK_u, 0x16 }, { RETROK_i, 0x17 },
+      { RETROK_o, 0x18 }, { RETROK_p, 0x19 }, { RETROK_RETURN, 0x1c }, { RETROK_LCTRL, 0x1d },
+      { RETROK_a, 0x1e }, { RETROK_s, 0x1f }, { RETROK_d, 0x20 }, { RETROK_f, 0x21 },
+      { RETROK_g, 0x22 }, { RETROK_h, 0x23 }, { RETROK_j, 0x24 }, { RETROK_k, 0x25 },
+      { RETROK_l, 0x26 }, { RETROK_LSHIFT, 0x2a }, { RETROK_z, 0x2c }, { RETROK_x, 0x2d },
+      { RETROK_c, 0x2e }, { RETROK_v, 0x2f }, { RETROK_b, 0x30 }, { RETROK_n, 0x31 },
+      { RETROK_m, 0x32 }, { RETROK_RSHIFT, 0x36 }, { RETROK_LALT, 0x38 }, { RETROK_SPACE, 0x39 },
+      { RETROK_UP, 0x48 }, { RETROK_LEFT, 0x4b }, { RETROK_RIGHT, 0x4d }, { RETROK_DOWN, 0x50 }
+   };
+   unsigned i;
+   memset(down, 0, 128);
+   input_poll_cb();
+   for (i = 0; i < sizeof pad / sizeof pad[0]; i++)
+      if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, pad[i].id))
+         down[pad[i].sc] = 1;
+   for (i = 0; i < sizeof kb / sizeof kb[0]; i++)
+      if (input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, kb[i].key))
+         down[kb[i].sc] = 1;
+}

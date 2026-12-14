@@ -7,6 +7,24 @@ libretro/xrick-libretro at fcfde36.
 
 ### Added
 
+- The MS-DOS version (Game Version = MS-DOS, with `system/xrick/data.pc.zip`):
+  the MS-DOS release's own programs for CGA, EGA and the Tandy 1000,
+  translated into C (`tools/make_pc_engine.py`, `libretro/pc/`), on a model of
+  the PC they ran on (`libretro/core/pc_host.c`: DOS and BIOS calls, timer,
+  keyboard, PC speaker, CGA, EGA and Tandy video). New options MS-DOS Graphics
+  (CGA, EGA, Tandy) and CGA Palette; the engine's options are hidden there.
+  60 fps, 44100 Hz, 4:3; full save states, refused across versions and cards.
+  `tools/make_data_pc_zip.py` writes `data.pc.zip` (the three programs
+  decrypted and unpacked, their code zeroed) and its manifest from an image of
+  the MS-DOS disk.
+- The Tandy 1000's sound chip (NCR 8496) for the Tandy program
+  (`libretro/core/sn76496.c`), ported from MAME's SN76496 (BSD-3-Clause).
+- An MS-DOS disk image as content (`.img`, `.ima`, `.td0`, or a zip of one;
+  builds r890807 and r890804, `libretro/core/pc_disk.c`): the programs are
+  decrypted and unpacked as the disk's loader and EXEPACK do, and checked.
+- `make test` runs the MS-DOS version with each card when `data.pc.zip` is in
+  the tree, and with `XRICK_TEST_PC_DISK` a disk as content.
+
 - Both sound drivers ported to C (`libretro/core/amiga_drv.c`,
   `st_drv.c`), routine for routine: they keep their state in the driver's
   own block of memory, in its format, and drive the same Paula, YM2149 and
@@ -116,6 +134,10 @@ libretro/xrick-libretro at fcfde36.
 
 ### Changed
 
+- CI runs only for a release tag (`v*`) or when started by hand
+  (workflow_dispatch), no longer on every push or pull request (Andrea,
+  2026-12-14, as in xrick2-libretro: Andrea says when to release).
+  Platforms, checks and tests are unchanged.
 - The engine's clock (`sys_gettime()`, which the title, game over and name
   entry screens wait on) counts frames, 40 ms each, and is saved in states,
   instead of reading the host's wall clock as the reference does. Those
@@ -134,10 +156,6 @@ libretro/xrick-libretro at fcfde36.
   out-of-range sound byte.
 - The core is linked with the C++ compiler (`Makefile.libretro`, Android:
   `jni/Android.mk`), for AtariAudio.
-- CI runs only for a release tag (`v*`) or when started by hand
-  (workflow_dispatch), no longer on every push or pull request (Andrea,
-  2026-12-14, as in xrick2-libretro: Andrea says when to release).
-  Platforms, checks and tests are unchanged.
 - The first Amiga version, with sounds pre-rendered to WAV files (11 MB),
   was replaced by the driver itself (86 KB package) before any release.
 

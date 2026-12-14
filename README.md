@@ -44,16 +44,23 @@ it is or in a zip, instead of the packages:
   bytes some of them change in it. The game itself stays the original: level
   selects, unlimited lives and trainers have no effect. An IPF is read through capsimg, the SPS library PUAE
   uses, which cannot be shipped with the core: put `capsimg.so` (macOS,
-  Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE.
+  Linux) or `capsimg.dll` (Windows) in the system directory, as for PUAE;
+- the MS-DOS disk (Microplay, 1989): a raw 360K or 720K image (`.img`,
+  `.ima`) or a Teledisk `.td0`, of either build (r890807, or r890804, whose
+  only difference is a copyright string). The core plays the MS-DOS version
+  (below) with that disk's own programs, for the card chosen in MS-DOS
+  Graphics (CGA if the disk has no Tandy program); `data.zip` is not used.
 
-The core decrypts the driver from the disk's sectors and needs nothing in the
-system directory: the graphics and levels are compiled in, and the WAV sounds
+For an Atari ST or Amiga disk, the core decrypts the driver from the disk's
+sectors and needs nothing in the system directory: the graphics and levels are compiled in, and the WAV sounds
 of `data.zip` are only the fallback for a missing driver. Game Version is
 hidden while an image is loaded. An image is recognised from its content and
 accepted only when the driver it gives matches the package's exactly. An
 image that is refused,
-or a zip holding one, gets a message and does not load. See `docs/DATA_PACKAGE.md`,
-"Disk images".
+or a zip holding one, gets a message and does not load. An MS-DOS disk's
+programs are decrypted as its loader `RICK.COM` does and unpacked as their
+EXEPACK stub does, and accepted only when they match one of the two builds
+exactly. See `docs/DATA_PACKAGE.md`, "Disk images".
 
 ### Amiga sounds (optional)
 
@@ -74,6 +81,28 @@ value shifted left by one into the Amiga's 12-bit colour registers, so every
 level is a little darker (white is 238 instead of 255); the cheat colours
 follow, the title pictures keep theirs. See `docs/DATA_PACKAGE.md` for the
 package and how it is regenerated.
+
+### MS-DOS version (optional)
+
+`data.pc.zip`, in this repository next to `data.zip`, holds the three programs of the MS-DOS release of *Rick
+Dangerous* (Microplay, 1989), with their code zeroed: `rick-cga.exe`,
+`rick-ega.exe` and `rick-tnd.exe`, the programs for CGA, EGA and the Tandy
+1000, decrypted and unpacked (109 KB); `tools/make_data_pc_zip.py` writes it
+from an image of the MS-DOS disk (`--disk <image>`). Install it beside
+`data.zip`:
+
+    system/xrick/data.pc.zip
+
+The **Game Version** option then lists **MS-DOS**. The MS-DOS version is not
+xrick's engine: it is the MS-DOS release itself, its programs translated into
+C (`tools/make_pc_engine.py`, `libretro/pc/`), on a small model of the PC they
+ran on (`libretro/core/pc_host.c`): the DOS and BIOS calls they make, the
+timer, the keyboard, the PC speaker and the CGA, EGA or Tandy screen. The
+code comes from the translation and the data from `data.pc.zip` (or a disk);
+the two are checked against each other on load. **MS-DOS Graphics** picks the
+card, and so the program: CGA (four colours, the speaker), EGA (16 colours,
+the speaker) or Tandy (16 colours, the Tandy 1000's three-voice sound chip,
+an NCR 8496, from MAME's SN76496). See `docs/DATA_PACKAGE.md`, "data.pc.zip".
 
 ## Building
 
@@ -136,6 +165,16 @@ also check those images, and one more run for each loads it as content with
 an empty system directory; its run digest should be the Atari ST (or Amiga)
 driver run's.
 
+With `data.pc.zip` in the tree, `make test` also checks it against its
+manifest (`tools/make_data_pc_zip.py --check`) and runs the MS-DOS version
+with each card, CGA, EGA and Tandy: each refuses the others' states and the
+engine's, and the engine refuses its states. With `XRICK_TEST_PC_DISK=<an
+MS-DOS disk image>` (not in CI) two more runs load that disk as content with
+an empty system directory, with EGA and with Tandy; their run digests should
+be the EGA and Tandy runs'. `tools/make_pc_engine.py --disk <image> --check`
+checks that `libretro/pc/`'s programs are what the tool translates from that
+disk.
+
 `tools/check_core.sh CORE [ARCH]` checks a built core: format and
 architecture, exports (the 25 libretro entry points and nothing else),
 dependencies (only the system C/C++ runtime), and prints the revision and
@@ -172,11 +211,26 @@ Fire and push Up to shoot, Down to set dynamite, Left/Right to jab the stick.
 With **D-Pad Up Jumps** disabled (Modern Controls only), only A jumps: the
 D-Pad's Up still climbs ladders but no longer jumps.
 
+The MS-DOS version reads the PC's keyboard, as the original does: O, K, Z and
+X move up, down, left and right, Space fires, P pauses and Esc leaves to DOS (the core
+then starts the program again). On the RetroPad:
+
+| RetroPad | MS-DOS key |
+| --- | --- |
+| D-Pad | O, K, Z, X |
+| A, B, X, Y | Space (fire) |
+| Start | P (pause) |
+| Select | Esc |
+
+The frontend's keyboard reaches the program too, key by key.
+
 ## Core options
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds and colours; listed only when a valid `data.amiga.zip` is in `system/xrick/`. Applies when the core is restarted. |
+| Game Version | Atari ST | Atari ST: the Atari ST release's sound driver when `data.zip` holds it, else the reference WAV sounds. Amiga: the Amiga release's sounds and colours; listed only when a valid `data.amiga.zip` is in `system/xrick/`. MS-DOS: the MS-DOS release's own program (above); listed only when a valid `data.pc.zip` is in `system/xrick/`. Applies when the core is restarted. |
+| MS-DOS Graphics | CGA | MS-DOS version only (shown only there): CGA, EGA or Tandy, and so the program for it. Applies when the core is restarted. |
+| CGA Palette | Auto | MS-DOS version with CGA only. Auto: the program's own colours. Or one of the CGA's palettes forced: 0, 1, either at low intensity, or mode 5's (cyan, red, white) at high or low intensity. Applies at once. |
 | Amiga Stereo Separation | 100% | Amiga version only (shown only when Amiga is listed). 100% is the Amiga's own stereo: channels 0 and 3 left, 1 and 2 right; 75/50/25% blend the sides, 0% is mono. Applies at once. |
 | Sound Driver | Native | How the original release's sound driver runs (the Atari ST driver, or the Amiga version's). Native: its port to C. Emulated 68000: the driver itself on an emulated 68000. Both give the same sound, sample for sample, and the same save states. Applies at once. |
 | Crop Borders | enabled | Removes the 32 pixels of empty padding either side of the game screen. Cheat indicators are only drawn when cropping is disabled. |
@@ -185,6 +239,10 @@ D-Pad's Up still climbs ladders but no longer jumps.
 | Cheat: Trainer Mode | disabled | Always 6 bullets, 6 dynamite, 6 lives. |
 | Cheat: Invulnerability Mode | disabled | Nothing kills Rick. May break game progression. |
 | Cheat: Expose Mode | disabled | Highlights all entities on the map. |
+
+In the MS-DOS version Amiga Stereo Separation, Sound Driver, Crop Borders,
+Modern Controls and D-Pad Up Jumps are hidden: its screen is never cropped,
+and its program has its own controls and sound. The cheats do not apply to it.
 
 ## Frontend features
 
@@ -213,6 +271,12 @@ resumes the sound where it was; a state loads only into the same Game Version
 and, for Atari ST, the same sound (driver or WAVs). With the WAV sounds, as in
 the reference, sound is not part of states.
 
+The MS-DOS version is 320x200 at 60 fps, always the whole screen, at 4:3; its
+audio is 44100 Hz (735 samples a frame), mono on both sides. Its save states
+hold the whole PC (memory, registers, screen and sound); a state loads only
+into the MS-DOS version with the same card, and the other versions refuse its
+states, as it refuses theirs.
+
 The engine's clock counts frames (40 ms each) and is saved in states, where
 the reference reads the host's wall clock: the title, game over and name
 entry screens wait the same number of frames however fast the frontend runs,
@@ -223,4 +287,7 @@ so save states, rewind and run-ahead replay them exactly.
 See `README`, which carries BigOrno's original statement. The engine code is
 released in the spirit of the GNU GPL; the graphics, maps and sounds belong to
 the authors of the original *Rick Dangerous*, which remains a trademark of its
-owner(s).
+owner(s). So does the MS-DOS release's code, which `libretro/pc/`'s generated
+programs translate. `libretro/core/sn76496.c` is ported from MAME's SN76496
+(BSD-3-Clause, copyright-holders Nicola Salmoria); its notice is in the
+file. `libretro/pc/cpu86.c` comes from xrick2-libretro.

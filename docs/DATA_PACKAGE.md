@@ -6,9 +6,45 @@ The core reads its game data from the frontend's system directory:
 | --- | --- | --- |
 | `system/xrick/data.zip` | always, unless a disk image is the content | The reference game data (upstream xrick's package): pictures, and the Atari ST version's sounds as WAV files. This repository's copy adds the Atari ST release's sound driver and samples (`st_sound.bin`). |
 | `system/xrick/data.amiga.zip` | for Game Version = Amiga | The Amiga release's sound driver and samples. |
+| `system/xrick/data.pc.zip` | for Game Version = MS-DOS | The MS-DOS release's three programs, decrypted and unpacked, their code zeroed. |
 
-Both files are in the root of this repository. An image of an original
-disk, loaded as content, can replace them (see "Disk images").
+All three are in the root of this repository; `tools/make_data_pc_zip.py`
+writes `data.pc.zip` from an image of the MS-DOS disk (see "Regenerating
+data.pc.zip"). An image of an original disk, loaded
+as content, can replace them (see "Disk images").
+
+## data.pc.zip
+
+The MS-DOS release (Microplay, 1989) has one program per graphics card:
+`RICK.CGA`, `RICK.EGA` and `RICK.TND` (Tandy 1000), started by the loader
+`RICK.COM`. `data.pc.zip` holds them as plain EXEs, stored as the core loads
+them:
+
+| Member | Size | CRC-32 | Program |
+| --- | --- | --- | --- |
+| `rick-cga.exe` | 122448 | `95f7bfec` | `RICK.CGA`, CGA (mode 4) and the PC speaker |
+| `rick-ega.exe` | 159424 | `895abbfc` | `RICK.EGA`, EGA (mode 0Dh) and the PC speaker |
+| `rick-tnd.exe` | 184736 | `c7c6b1d5` | `RICK.TND`, Tandy (mode 8) and its sound chip |
+
+On the disk each program is encrypted and packed. `RICK.COM` decrypts it with
+a byte XOR: the key starts at the sum of the file name's characters
+(`RICK.CGA`), each byte is XORed with the key's high byte and the key becomes
+`5 * key + 1` (16 bits). The result is an MZ EXE packed with EXEPACK, whose
+stub unpacks it backwards (fill and copy commands) and relocates it from the
+lists after its "Packed file is corrupt" message. The members are those
+programs unpacked, with the stub's relocations as an ordinary relocation table
+and its entry point, stack and size: build r890807 (the "(C) 1989 MICROPLAY"
+string differs from r890804's, and nothing else).
+
+Each program has one code segment, its last. That code is translated into C
+(`tools/make_pc_engine.py`, `libretro/pc/pc_program_*.c`), so in the members
+it is zeroed: what `data.pc.zip` adds to the core is the data (graphics,
+maps, sounds, tables). On load the core checks the member's CRC-32 and that
+its code segment is the one the translation was made for
+(`libretro/pc/pc_code_map.h`). The program then runs on `pc_host.c`'s PC: it
+is loaded at segment 0x200 with a PSP before it, as DOS would, and its
+DOS, BIOS and port calls are answered there.
+
 
 ## data.amiga.zip
 
@@ -207,7 +243,9 @@ Instead of the packages, each version can take its sound driver from an image
 of its original disk, loaded as content: the Atari ST version from the
 Firebird disk (`libretro/core/st_disk.c`), the Amiga version from the
 original release's (`libretro/core/amiga_disk.c`). Nothing else comes from
-the disk: the graphics, maps and palette are compiled into the core.
+the disk: the graphics, maps and palette are compiled into the core. The
+MS-DOS version takes its programs from the MS-DOS disk instead
+(`libretro/core/pc_disk.c`, below).
 
 ### Atari ST
 
@@ -294,6 +332,21 @@ on 2026-12-09.
 All the TOSEC dumps are read. The WHDLoad install (v1.3) is an LhA archive, not a disk image.
 `tests/amiga_disk_test.c` checks the decoding on a synthetic ADF.
 
+### MS-DOS
+
+The disk is an ordinary DOS disk (FAT12, 360K, or 720K in one of the dumps);
+the original `RICK.COM` has a disk protection, which the core does not need:
+it never runs `RICK.COM`. The core reads
+`RICK.CGA`, `RICK.EGA` and `RICK.TND` from the root directory of a raw image
+(`.img`, `.ima`) or of a Teledisk image (`.td0`, not "advanced" compression),
+laid out by its boot sector's geometry, then decrypts and unpacks each as
+`tools/make_data_pc_zip.py` does (see "data.pc.zip") and checks its CRC-32
+against `data_pc_manifest.h`: r890807 or r890804. The CGA and EGA programs
+must be there; without the Tandy one, Tandy falls back to CGA. The programs
+replace `data.pc.zip`, with their code, which the translation does not use;
+`data.zip` is not read (the engine does not run). Both builds run the same
+translation: their code is the same.
+
 ## Regenerating data.amiga.zip
 
 Maintainer tools, Python standard library and a C compiler; not needed to
@@ -353,5 +406,23 @@ the sound data is captured from the running game:
 
        tools/make_data_zip.py --base data.upstream.zip --sound st_sound.bin
        tools/make_data_zip.py --check   # data.zip and header against the reference
+
+## Regenerating data.pc.zip
+
+`tools/make_data_pc_zip.py` reads the three programs from an image of the
+MS-DOS disk (a raw 360K or 720K image, a Teledisk `.td0`, a zip of either, or
+a directory or zip of the `RICK.*` files), decrypts and unpacks them, checks
+them against their recorded SHA-1 (builds r890807 and r890804) and writes
+`data.pc.zip` (from r890807 only, byte for byte the same every time) and
+`libretro/core/data_pc_manifest.h`:
+
+    tools/make_data_pc_zip.py --disk "Rick Dangerous (1989)(Core Design).td0"
+    tools/make_data_pc_zip.py --check   # data.pc.zip and header against the record
+    tools/make_data_pc_zip.py --disk <image> --info
+
+`tools/make_pc_engine.py --disk <image>` translates the three programs' code
+into `libretro/pc/pc_program_{cga,ega,tnd}.c` and `pc_code_map.h`; `--check`
+compares them with what is in the tree. Reference dumps: TOSEC "Rick Dangerous
+(1989)(Core Design)" (`.td0`, `.img` and `[a]`: r890807; `[b]`: r890804).
 
 Disk images, TOS images and captures are not part of the repository.

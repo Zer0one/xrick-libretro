@@ -72,15 +72,52 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "xrick_game_version",
       "Game Version",
       NULL,
-      "Atari ST: the reference game (system/xrick/data.zip), with the Atari ST release's sound from its own sound driver when data.zip holds it, else the reference WAV sounds. Amiga: the Amiga release's sound, from its own sound driver, and its colours; it also needs system/xrick/data.amiga.zip and is listed only when that file is there. Applies when the core is restarted.",
+      "Atari ST: the reference game (system/xrick/data.zip), with the Atari ST release's sound from its own sound driver when data.zip holds it, else the reference WAV sounds. Amiga: the Amiga release's sound, from its own sound driver, and its colours; it also needs system/xrick/data.amiga.zip and is listed only when that file is there. MS-DOS: the MS-DOS release's own program, translated into C, with its graphics and sound; it needs system/xrick/data.pc.zip and is listed only when that file is there. Applies when the core is restarted.",
       NULL,
       NULL,
       {
          { "st",    "Atari ST" },
          { "amiga", "Amiga" },
+         { "msdos", "MS-DOS" },
          { NULL, NULL },
       },
       "st"
+   },
+   /* xrick-libretro addition (MS-DOS version); shown only in it */
+   {
+      "xrick_msdos_graphics",
+      "MS-DOS Graphics",
+      NULL,
+      "MS-DOS version only: the graphics card, and so the MS-DOS release's program for it (RICK.CGA, RICK.EGA or RICK.TND). CGA and EGA: the PC speaker. Tandy: the Tandy 1000's 16 colours and its three-voice sound chip. Applies when the core is restarted.",
+      NULL,
+      NULL,
+      {
+         { "cga",   "CGA" },
+         { "ega",   "EGA" },
+         { "tandy", "Tandy" },
+         { NULL, NULL },
+      },
+      "cga"
+   },
+   /* xrick-libretro addition (MS-DOS version, CGA); shown only there */
+   {
+      "xrick_cga_palette",
+      "CGA Palette",
+      NULL,
+      "MS-DOS version with CGA only. Auto: the colours the program chooses. The others force one of the CGA's palettes: 0 (green, red, brown), 1 (cyan, magenta, white), the same at low intensity, or the mode 5 palette (cyan, red, white) at high or low intensity. Applies at once.",
+      NULL,
+      NULL,
+      {
+         { "auto",  "Auto" },
+         { "0",     "Palette 0" },
+         { "1",     "Palette 1" },
+         { "0_low", "Palette 0, Low Intensity" },
+         { "1_low", "Palette 1, Low Intensity" },
+         { "5",     "Mode 5" },
+         { "5_low", "Mode 5, Low Intensity" },
+         { NULL, NULL },
+      },
+      "auto"
    },
    /* xrick-libretro addition; shown only when Game Version lists Amiga */
    {
